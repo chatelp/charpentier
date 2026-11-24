@@ -69,7 +69,7 @@ describe('the menu of a note of the Carnet (docs/DESIGN.md §4.7)', () => {
         `Corriger ${key('Enter')}`,
         `Garder telle quelle ${key('v')}`,
         `Voir l’échange ${key('o')}`,
-        'Déplacer vers « Vous »',
+        'Déplacer vers «\u00a0Vous\u00a0»',
         `Mettre à la corbeille ${key('Backspace')}`,
       ],
     });
@@ -107,7 +107,7 @@ describe('the menu of a note of the Carnet (docs/DESIGN.md §4.7)', () => {
     sheet = await menu('Note · Une question');
     expect(labels(sheet)).toEqual([
       'Corriger',
-      'Déplacer vers « Ce projet »',
+      'Déplacer vers «\u00a0Ce projet\u00a0»',
       'Mettre à la corbeille',
     ]);
   });
@@ -115,7 +115,9 @@ describe('the menu of a note of the Carnet (docs/DESIGN.md §4.7)', () => {
   it('moves a note to the other notebook, and it keeps the focus', async () => {
     const { mentor } = await notebook();
     await userEvent.click(more('Actions de la note Le grand-père'));
-    await userEvent.click(entry(await menu('Note · Le grand-père'), 'Déplacer vers « Vous »'));
+    await userEvent.click(
+      entry(await menu('Note · Le grand-père'), 'Déplacer vers «\u00a0Vous\u00a0»'),
+    );
     await noMenu();
     expect(listNotes(mentor).find((n) => n.text.startsWith('# Le grand-père'))).toMatchObject({
       path: '/memories/auteur/histoire/le-grand-pere.md',

@@ -1,5 +1,5 @@
 import type { LibraryFolderService, ProjectKind, ProjectSummary } from '@charpentier/platform';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePlatform } from '../app/platform-context';
 import { createProject, renameProjectEverywhere } from '../workspace/default-scene';
@@ -8,6 +8,11 @@ import './library.css';
 import { CloseButton } from '../icons/CloseButton';
 import { useHostWords } from '../app/host-words';
 import { useTwoPresses } from '../confirm/two-presses';
+import { isMenuKey, MENU_KEY, menuAnchor, menuGesture, type MenuPointer } from '../menu/gestures';
+import { MoreButton } from '../menu/MoreButton';
+import { OwnMenuHost, useOwnMenu } from '../menu/OwnMenu';
+import type { ThingMenu } from '../menu/thing-menu';
+import { PROJECT_KEYS, projectMenu } from './project-menu';
 
 export interface LibraryProps {
   readonly currentProjectId: string | undefined;
@@ -26,6 +31,7 @@ type Row = ProjectSummary & { readonly trashed: boolean };
  */
 export function Library({ currentProjectId, creating = false, onOpen, onClose }: LibraryProps) {
   const { t, i18n } = useTranslation();
+  const host = useHostWords();
   const platform = usePlatform();
   const { library } = platform;
   const [rows, setRows] = useState<readonly Row[] | null>(null);
@@ -38,6 +44,7 @@ export function Library({ currentProjectId, creating = false, onOpen, onClose }:
     | null
   >(creating ? { mode: 'create', title: '', kind: 'novel' } : null);
   const items = useRef(new Map<string, HTMLElement>());
+  const ids = useId();
 
   const load = useCallback(async () => {
     const [live, trashed] = await Promise.all([library.list(), library.listTrashed()]);
@@ -137,6 +144,29 @@ export function Library({ currentProjectId, creating = false, onOpen, onClose }:
     await reload();
   };
 
+  // ─── The menu of a project (docs/DESIGN.md §4.7): hosted here, the library has no workspace ───
+  const menu = useOwnMenu();
+  const menuId = (row: Row) => `project:${row.id}`;
+  const openMenu = (row: Row, pointer?: MenuPointer) => {
+    const line = items.current.get(row.id) ?? null;
+    const anchor = menuAnchor(line, pointer);
+    if (!anchor) return;
+    // The list's keys act on the card that has the light: this one, menu closed too.
+    setSelectedId(row.id);
+    menu.openMenu({ id: menuId(row), anchor, surface: 'page', line });
+  };
+  const menuOfRow = (row: Row): ThingMenu =>
+    projectMenu(t, platform.keybindings.primaryModifier, {
+      name: row.title,
+      keys: PROJECT_KEYS,
+      armed: armed?.id === armId(row) ? armed : null,
+      open: () => onOpen(row.id),
+      rename: () => rename(row),
+      askTrash: () => askTrash(row),
+    });
+  /** Its button asks for the second press, unless its menu does. */
+  const asking = (row: Row) => armed?.id === armId(row) && menu.menuOf !== menuId(row);
+
   const submit = async () => {
     if (!form) return;
     const title = form.title.trim();
@@ -169,7 +199,10 @@ export function Library({ currentProjectId, creating = false, onOpen, onClose }:
     }
     if (!selected || !(event.target as HTMLElement).closest('.ch-library-list')) return;
     const index = list.indexOf(selected);
-    if (key === 'ArrowDown' || key === 'ArrowUp') {
+    if (isMenuKey(event) && !selected.trashed) {
+      event.preventDefault();
+      openMenu(selected);
+    } else if (key === 'ArrowDown' || key === 'ArrowUp') {
       event.preventDefault();
       const next =
         list[Math.max(0, Math.min(list.length - 1, index + (key === 'ArrowDown' ? 1 : -1)))];
@@ -206,169 +239,200 @@ export function Library({ currentProjectId, creating = false, onOpen, onClose }:
   );
 
   return (
-    <section
-      className="ch-library"
-      aria-label={t('library.label')}
-      onKeyDown={(e) => void onKeyDown(e)}
-    >
-      {/* Nothing to go back to without an open project. */}
-      {currentProjectId != null && <CloseButton purpose="toText" onClose={onClose} corner />}
-      <div className="ch-library-top">
-        <h1 className="ch-library-title">{t('library.label')}</h1>
-        {newButtons}
-      </div>
-      <p className="ch-library-sub">{t('library.hint')}</p>
+    <>
+      <section
+        className="ch-library"
+        aria-label={t('library.label')}
+        onKeyDown={(e) => void onKeyDown(e)}
+      >
+        {/* Nothing to go back to without an open project. */}
+        {currentProjectId != null && <CloseButton purpose="toText" onClose={onClose} corner />}
+        <div className="ch-library-top">
+          <h1 className="ch-library-title">{t('library.label')}</h1>
+          {newButtons}
+        </div>
+        <p className="ch-library-sub">{t('library.hint')}</p>
 
-      {form?.mode === 'create' && (
-        <div
-          className="ch-library-form ch-raised"
-          role="group"
-          aria-label={t('library.new')}
-          onKeyDown={onFormKeyDown}
-        >
-          <input
-            className="ch-field"
-            autoFocus
-            value={form.title}
-            placeholder={t('library.titlePlaceholder')}
-            aria-label={t('library.titlePlaceholder')}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-          />
-          <div className="ch-keys" role="radiogroup" aria-label={t('library.kind')}>
-            {(['novel', 'short-story'] as const).map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                role="radio"
-                aria-checked={form.kind === kind}
-                className={form.kind === kind ? 'is-on' : undefined}
-                onClick={() => setForm({ ...form, kind })}
-              >
-                {t(`atelier.projectKind.${kind}`)}
-              </button>
-            ))}
+        {form?.mode === 'create' && (
+          <div
+            className="ch-library-form ch-raised"
+            role="group"
+            aria-label={t('library.new')}
+            onKeyDown={onFormKeyDown}
+          >
+            <input
+              className="ch-field"
+              autoFocus
+              value={form.title}
+              placeholder={t('library.titlePlaceholder')}
+              aria-label={t('library.titlePlaceholder')}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+            />
+            <div className="ch-keys" role="radiogroup" aria-label={t('library.kind')}>
+              {(['novel', 'short-story'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={form.kind === kind}
+                  className={form.kind === kind ? 'is-on' : undefined}
+                  onClick={() => setForm({ ...form, kind })}
+                >
+                  {t(`atelier.projectKind.${kind}`)}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="ch-btn" onClick={() => void submit()}>
+              {t('library.create')} <kbd>{t('library.enterKey')}</kbd>
+            </button>
           </div>
-          <button type="button" className="ch-btn" onClick={() => void submit()}>
-            {t('library.create')} <kbd>{t('library.enterKey')}</kbd>
-          </button>
-        </div>
-      )}
+        )}
 
-      {empty && !form && (
-        <div className="ch-library-empty">
-          <p>{t('library.empty')}</p>
-          <p className="ch-library-empty-actions">{newButtons}</p>
-        </div>
-      )}
+        {empty && !form && (
+          <div className="ch-library-empty">
+            <p>{t('library.empty')}</p>
+            <p className="ch-library-empty-actions">{newButtons}</p>
+          </div>
+        )}
 
-      <ul className="ch-library-list" role="listbox" aria-label={t('library.projects')}>
-        {list.map((row, i) => {
-          const isSelected = row.id === selected?.id;
-          return (
-            <li
-              key={row.id}
-              ref={(el) => {
-                if (el) items.current.set(row.id, el);
-                else items.current.delete(row.id);
-              }}
-              role="option"
-              aria-selected={isSelected}
-              aria-current={row.id === currentProjectId ? 'true' : undefined}
-              tabIndex={isSelected ? 0 : -1}
-              className={['ch-library-item', row.trashed && 'is-trashed'].filter(Boolean).join(' ')}
-              onClick={() => setSelectedId(row.id)}
-              onDoubleClick={() => !row.trashed && onOpen(row.id)}
-            >
-              {row.trashed && !list[i - 1]?.trashed && (
-                <span className="ch-library-group ch-label">{t('library.trash')}</span>
-              )}
-              {form?.mode === 'rename' && form.id === row.id ? (
-                <input
-                  className="ch-field"
-                  autoFocus
-                  value={form.title}
-                  aria-label={t('library.titlePlaceholder')}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  onKeyDown={onFormKeyDown}
-                  onBlur={() => setForm(null)}
-                />
-              ) : (
-                <span className="ch-library-name">{row.title}</span>
-              )}
-              <span className="ch-library-meta">{meta(row)}</span>
-              <span className="ch-library-actions">
-                {row.trashed ? (
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    className="ch-btn"
-                    onClick={() => void restore(row)}
-                  >
-                    {t('library.restore')} <kbd>{t('library.enterKey')}</kbd>
-                  </button>
+        <ul className="ch-library-list" role="listbox" aria-label={t('library.projects')}>
+          {list.map((row, i) => {
+            const isSelected = row.id === selected?.id;
+            return (
+              <li
+                key={row.id}
+                ref={(el) => {
+                  if (el) items.current.set(row.id, el);
+                  else items.current.delete(row.id);
+                }}
+                role="option"
+                aria-selected={isSelected}
+                aria-current={row.id === currentProjectId ? 'true' : undefined}
+                // Its words, without the « ⋯ » and the buttons of its line.
+                aria-labelledby={`${ids}-name-${row.id} ${ids}-meta-${row.id}`}
+                tabIndex={isSelected ? 0 : -1}
+                className={['ch-library-item', row.trashed && 'is-trashed']
+                  .filter(Boolean)
+                  .join(' ')}
+                onClick={() => setSelectedId(row.id)}
+                onDoubleClick={() => !row.trashed && onOpen(row.id)}
+                onContextMenu={
+                  row.trashed
+                    ? undefined
+                    : (event) => menuGesture(event, (pointer) => openMenu(row, pointer))
+                }
+              >
+                {row.trashed && !list[i - 1]?.trashed && (
+                  <span className="ch-library-group ch-label">{t('library.trash')}</span>
+                )}
+                {form?.mode === 'rename' && form.id === row.id ? (
+                  <input
+                    className="ch-field"
+                    autoFocus
+                    value={form.title}
+                    aria-label={t('library.titlePlaceholder')}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                    onKeyDown={onFormKeyDown}
+                    onBlur={() => setForm(null)}
+                  />
                 ) : (
-                  <>
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      className="ch-btn is-author"
-                      onClick={() => onOpen(row.id)}
-                    >
-                      {t('library.open')} <kbd>{t('library.enterKey')}</kbd>
-                    </button>
+                  <span id={`${ids}-name-${row.id}`} className="ch-library-name">
+                    {row.title}
+                  </span>
+                )}
+                <span id={`${ids}-meta-${row.id}`} className="ch-library-meta">
+                  {meta(row)}
+                </span>
+                <span className="ch-library-actions">
+                  {row.trashed ? (
                     <button
                       type="button"
                       tabIndex={-1}
                       className="ch-btn"
-                      onClick={() => rename(row)}
+                      onClick={() => void restore(row)}
                     >
-                      {t('library.rename')} <kbd>{t('library.renameKey')}</kbd>
+                      {t('library.restore')} <kbd>{t('library.enterKey')}</kbd>
                     </button>
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      className={`ch-btn${armed?.id === armId(row) ? ' is-lit' : ''}`}
-                      onClick={() => askTrash(row)}
-                    >
-                      {armed?.id === armId(row) ? (
-                        <>
-                          {t('confirm.phrase', { what: armed.what })}{' '}
-                          <kbd>{t('library.toTrashKey')}</kbd>
-                          <span className="ch-confirm-left">
-                            {t('confirm.left', { count: armed.left })}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          {t('library.toTrash')} <kbd>{t('library.toTrashKey')}</kbd>
-                        </>
-                      )}
-                    </button>
-                  </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        className="ch-btn is-author"
+                        onClick={() => onOpen(row.id)}
+                      >
+                        {t('library.open')} <kbd>{t('library.enterKey')}</kbd>
+                      </button>
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        className="ch-btn"
+                        onClick={() => rename(row)}
+                      >
+                        {t('library.rename')} <kbd>{t('library.renameKey')}</kbd>
+                      </button>
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        className={`ch-btn${asking(row) ? ' is-lit' : ''}`}
+                        onClick={() => askTrash(row)}
+                      >
+                        {armed && asking(row) ? (
+                          <>
+                            {t('confirm.phrase', { what: armed.what })}{' '}
+                            <kbd>{t('library.toTrashKey')}</kbd>
+                            <span className="ch-confirm-left">
+                              {t('confirm.left', { count: armed.left })}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            {t('library.toTrash')} <kbd>{t('library.toTrashKey')}</kbd>
+                          </>
+                        )}
+                      </button>
+                    </>
+                  )}
+                </span>
+                {!row.trashed && (
+                  <MoreButton
+                    label={t('thingMenu.actionsOf.project', { name: row.title })}
+                    shortcut={host.key(MENU_KEY)}
+                    open={menu.menuOf === menuId(row)}
+                    onOpen={() => openMenu(row)}
+                  />
                 )}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="ch-visually-hidden" aria-live="polite">
-        {armed ? t('confirm.again', { what: armed.what }) : ''}
-      </p>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="ch-visually-hidden" aria-live="polite">
+          {armed ? t('confirm.again', { what: armed.what }) : ''}
+        </p>
 
-      <footer className="ch-library-foot">
-        {trashCount > 0 && (
-          <button
-            type="button"
-            className="ch-link"
-            aria-pressed={showTrash}
-            onClick={() => setShowTrash((shown) => !shown)}
-          >
-            {showTrash ? t('library.hideTrash') : t('library.showTrash', { count: trashCount })}
-          </button>
-        )}
-        {platform.libraryFolder && <LibraryFolder service={platform.libraryFolder} />}
-      </footer>
-    </section>
+        <footer className="ch-library-foot">
+          {trashCount > 0 && (
+            <button
+              type="button"
+              className="ch-link"
+              aria-pressed={showTrash}
+              onClick={() => setShowTrash((shown) => !shown)}
+            >
+              {showTrash ? t('library.hideTrash') : t('library.showTrash', { count: trashCount })}
+            </button>
+          )}
+          {platform.libraryFolder && <LibraryFolder service={platform.libraryFolder} />}
+        </footer>
+      </section>
+      <OwnMenuHost
+        menu={menu}
+        build={(id) => {
+          const row = list.find((r) => !r.trashed && menuId(r) === id);
+          return row ? menuOfRow(row) : null;
+        }}
+        onDismiss={() => presses.disarm()}
+      />
+    </>
   );
 }
 
