@@ -86,8 +86,8 @@
 .ch-nb-note {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 14px;
+  grid-template-columns: minmax(0, 1fr) auto 24px;
+  gap: 2px 8px;
   margin: 0 0 6px;
   padding: 10px 14px;
   border-radius: var(--ch-radius-md);
@@ -178,6 +178,14 @@
 .ch-nb-note:hover .ch-nb-actions,
 .ch-nb-note.is-trashed .ch-nb-actions {
   display: flex;
+}
+
+/* The note's « ⋯ », right of its buttons; its column is always kept (docs/DESIGN.md §4.7). */
+.ch-nb-note .ch-more {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: start;
+  margin: -1px 0 -6px;
 }
 
 .ch-nb-actions .ch-btn {

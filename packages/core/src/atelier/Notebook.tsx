@@ -7,6 +7,7 @@ import {
   authorRestoreNote,
   authorTrashNote,
   authorWriteNote,
+  listNotes,
   noteNatures,
   noteParts,
   readProjectMeta,
@@ -38,6 +39,9 @@ import { SLOT, withSlot } from './NotedLine';
 import './interview.css';
 import './notebook.css';
 import { useHostWords } from '../app/host-words';
+import { isMenuKey, MENU_KEY, menuAnchor, menuGesture, type MenuPointer } from '../menu/gestures';
+import { MoreButton } from '../menu/MoreButton';
+import { noteMenu } from './note-menu';
 
 const BOOKS: readonly NoteBook[] = ['projet', 'auteur'];
 
@@ -258,7 +262,12 @@ export function Notebook({
     const next = order[index + 1] ?? order[index - 1];
     playSound('toc');
     authorTrashNote(doc, s.note.id);
-    ctx.notify(t('notebook.trashed', { title: s.title }));
+    ctx.offerUndo({
+      message: t('thingMenu.trashed.note', { name: s.title }),
+      name: s.title,
+      label: t('thingMenu.undoTrash.note', { name: s.title }),
+      undo: () => restore(s.note),
+    });
     setFocusId(next?.note.id);
     if (next) focusSoon(next.note.id);
     else page.current?.focus();
@@ -280,6 +289,41 @@ export function Notebook({
     else if (ctx.mentorPanel !== 'conversation') ctx.toggleMentorPanel('conversation');
   };
 
+  /** To the other notebook, as the form does: the note is the author's from then on. */
+  const moveTo = (s: Shown, book: NoteBook) => {
+    if (!doc) return;
+    playSound('click');
+    authorMoveNote(doc, s.note.id, freeNotePath(doc, book, s.nature, s.title, s.note.id), AUTHOR);
+    setFocusId(s.note.id);
+    focusSoon(s.note.id);
+  };
+
+  // ─── The menu of a note (docs/DESIGN.md §4.7) ───────────────────────────
+  const openMenu = (s: Shown, pointer?: MenuPointer) => {
+    const line =
+      page.current?.querySelector<HTMLElement>(`[data-note="${CSS.escape(s.note.id)}"]`) ?? null;
+    const anchor = menuAnchor(line, pointer);
+    if (!doc || !anchor) return;
+    ctx.openMenu({
+      id: `note:${s.note.id}`,
+      anchor,
+      surface: 'page',
+      line,
+      build: (c) =>
+        noteMenu(
+          c,
+          listNotes(doc).find((n) => n.id === s.note.id),
+          {
+            correct: () => startEdit(s),
+            keep: () => keep(s),
+            showExchange: sourceOf(s.note, data) ? () => openOrigin(s) : null,
+            move: (book) => moveTo(s, book),
+            trash: () => trash(s),
+          },
+        ),
+    });
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
     const target = event.target as HTMLElement;
@@ -292,7 +336,10 @@ export function Notebook({
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     const onButton = target instanceof HTMLButtonElement;
-    if (key === 'j' || key === 'ArrowDown') {
+    if (isMenuKey(event) && focused) {
+      event.preventDefault();
+      openMenu(focused);
+    } else if (key === 'j' || key === 'ArrowDown') {
       event.preventDefault();
       move(1);
     } else if (key === 'k' || key === 'ArrowUp') {
@@ -478,6 +525,8 @@ export function Notebook({
                           onCorrect={() => startEdit(s)}
                           onKeep={() => keep(s)}
                           onTrash={() => trash(s)}
+                          menuOpen={ctx.menuOf === `note:${s.note.id}`}
+                          onMenu={(pointer) => openMenu(s, pointer)}
                         />
                       ),
                     )}
@@ -543,6 +592,8 @@ function NoteItem({
   onCorrect,
   onKeep,
   onTrash,
+  menuOpen,
+  onMenu,
 }: {
   readonly shown: Shown;
   readonly focused: boolean;
@@ -551,8 +602,12 @@ function NoteItem({
   readonly onCorrect: () => void;
   readonly onKeep: () => void;
   readonly onTrash: () => void;
+  readonly menuOpen: boolean;
+  /** Its « ⋯ », or the right click on it (at the pointer). */
+  readonly onMenu: (pointer?: MenuPointer) => void;
 }) {
   const { t } = useTranslation();
+  const host = useHostWords();
   const { note, title, body, nature, fresh } = shown;
   const mine = note.by === 'author';
   const label =
@@ -567,6 +622,7 @@ function NoteItem({
       tabIndex={focused ? 0 : -1}
       aria-label={label}
       onFocus={onFocus}
+      onContextMenu={(event) => menuGesture(event, onMenu)}
     >
       <h4>{title}</h4>
       <span className="ch-nb-actions">
@@ -582,6 +638,12 @@ function NoteItem({
           {t('notebook.trash')} <kbd>{t('notebook.trashKey')}</kbd>
         </button>
       </span>
+      <MoreButton
+        label={t('thingMenu.actionsOf.note', { name: title })}
+        shortcut={host.key(MENU_KEY)}
+        open={menuOpen}
+        onOpen={() => onMenu()}
+      />
       {body && <p className="ch-nb-text">{body}</p>}
       <p className="ch-nb-meta">{meta}</p>
     </article>
