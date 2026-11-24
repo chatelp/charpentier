@@ -38,6 +38,16 @@ import { renameProjectEverywhere } from '../workspace/default-scene';
 import '../workspace/novel.css';
 import { useActiveVersionName } from '../workspace/NovelTitle';
 import { useHostWords } from '../app/host-words';
+import { isMenuKey, MENU_KEY, menuAnchor, menuGesture, type MenuPointer } from '../menu/gestures';
+import { MoreButton } from '../menu/MoreButton';
+import type { ThingMenu } from '../menu/thing-menu';
+import {
+  chapterMenu,
+  sceneMenu,
+  variantMenu,
+  type DrawerHands,
+} from '../navigator/navigator-menus';
+import { cardNeighbour, checkpointMenu, HEAD_KEYS, OVERVIEW_KEYS } from './overview-menus';
 
 const readCheckpoints = (doc: Y.Doc) => listCheckpoints(doc);
 /** Restore points shown in the strip; the others through « Tous (N)… ». */
@@ -76,6 +86,7 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
   const numbers = useMemo(() => sceneNumbers(outline), [outline]);
   const [selectedId, setSelectedId] = useState(ctx.sceneId);
   const cards = useRef(new Map<string, HTMLElement>());
+  const heads = useRef(new Map<string, HTMLElement>());
   const number = new Intl.NumberFormat(i18n.language);
 
   const all = outline.flatMap((c, ci) => c.scenes.map((s, si) => ({ scene: s, ci, si })));
@@ -88,9 +99,30 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
   const activeVersion = activeVersionId(ctx.root);
   // The title renamed in place (docs/DESIGN.md §4.8, 1.19): R, or « Renommer ».
   const [renaming, setRenaming] = useState(false);
+  // The card that has the light has the focus, when the light moves and when the focus was
+  // lost with its element; a chip of the strip or a chapter's name keeps it otherwise.
+  const focusedCard = useRef<string | null>(null);
+  // What a menu's action left to focus (a card, a chapter's name), once it is there.
+  const toFocus = useRef<string | null>(null);
+  const [, setFocusAsked] = useState(0);
+  const menuOpen = ctx.menuOf !== null;
+  const focusThing = (id: string | undefined) => {
+    if (!id) return;
+    toFocus.current = id;
+    setFocusAsked((n) => n + 1);
+  };
   useEffect(() => {
-    if (active && selected && !renaming) cards.current.get(selected.scene.id)?.focus();
-  }, [active, selected, renaming]);
+    if (!active || !selected || renaming || menuOpen) return;
+    const moved = focusedCard.current !== selected.scene.id;
+    focusedCard.current = selected.scene.id;
+    const asked = toFocus.current;
+    toFocus.current = null;
+    const there = asked && (cards.current.get(asked) ?? heads.current.get(asked));
+    const focused = document.activeElement;
+    if (there) there.focus();
+    else if (moved || !focused || focused === document.body)
+      cards.current.get(selected.scene.id)?.focus();
+  });
   const doneRenaming = (next: string | null) => {
     setRenaming(false);
     if (next) void renameProjectEverywhere(ctx.platform, ctx.projectId, next, ctx.root);
@@ -121,6 +153,14 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
       other !== undefined && formatCheckpointDate(ctx, other.createdAt) === label;
     return same(before) || same(after) ? formatCheckpointDate(ctx, c.createdAt, true) : label;
   };
+  /** The date a chip of the strip shows. */
+  const shownDate = (index: number) => {
+    const checkpoint = checkpoints[index];
+    const next = index + 1 < SHOWN_CHECKPOINTS ? checkpoints[index + 1] : undefined;
+    return checkpoint ? chipDate(checkpoint, checkpoints[index - 1], next) : '';
+  };
+  const reasonOf = (c: CheckpointInfo) =>
+    c.label ? `« ${c.label} »` : t(`history.reason.${c.reason}`);
   const closePreview = () => {
     setPreviewId(null);
     strip.current?.querySelector<HTMLElement>(`[data-chip="${previewId}"]`)?.focus();
@@ -157,9 +197,101 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
       onPick: setPreviewId,
     });
 
+  // ─── The menu of a thing (docs/DESIGN.md §4.7) ──────────────────────────
+  const menuKey = host.key(MENU_KEY);
+  const hands: DrawerHands = {
+    focus: focusThing,
+    open: onOpen,
+    keys: OVERVIEW_KEYS,
+    neighbour: cardNeighbour,
+  };
+  /** `line`: what has the focus again; its « ⋯ » is in `around`. */
+  const openMenu = (
+    id: string,
+    build: (c: WorkspaceContext) => ThingMenu | null,
+    line: HTMLElement | null,
+    around: HTMLElement | null,
+    surface: 'tool' | 'page',
+    pointer?: MenuPointer,
+  ) => {
+    const anchor = menuAnchor(around, pointer);
+    if (anchor) ctx.openMenu({ id, anchor, surface, line, build });
+  };
+  const openCardMenu = (sceneId: string, pointer?: MenuPointer) => {
+    const card = cards.current.get(sceneId) ?? null;
+    openMenu(`scene:${sceneId}`, (c) => sceneMenu(c, sceneId, hands), card, card, 'page', pointer);
+  };
+  const openChapterMenu = (chapterId: string, pointer?: MenuPointer) => {
+    const head = heads.current.get(chapterId) ?? null;
+    // On a chapter's name, no key of the list but the menu's own acts.
+    const bare = { ...hands, keys: HEAD_KEYS };
+    openMenu(
+      `chapter:${chapterId}`,
+      (c) => chapterMenu(c, chapterId, bare),
+      head,
+      head,
+      'page',
+      pointer,
+    );
+  };
+  // The menu reads the documents of the strip's scene as they are when it shows.
+  const stripDocs = useRef(history);
+  useEffect(() => {
+    stripDocs.current = history;
+  });
+  const openChipMenu = (chip: HTMLElement | null, pointer?: MenuPointer) => {
+    const id = chip?.dataset['chip'];
+    const line = chip?.parentElement;
+    if (!chip || !id || !line || !selected) return;
+    const sceneId = selected.scene.id;
+    const at = checkpoints.findIndex((c) => c.id === id);
+    const checkpoint = checkpoints[at];
+    if (checkpoint)
+      openMenu(
+        `checkpoint:${id}`,
+        (c) =>
+          checkpointMenu(c, `${shownDate(at)} · ${reasonOf(checkpoint)}`, {
+            preview: () => setPreviewId(id),
+            restore: () => restore(checkpoint),
+            toVariant: () => toVariant(checkpoint),
+          }),
+        chip,
+        line,
+        'tool',
+        pointer,
+      );
+    else if (selected.scene.variants.some((v) => v.id === id))
+      openMenu(
+        `variant:${id}`,
+        (c) =>
+          variantMenu(
+            c,
+            id,
+            hands,
+            sceneId === c.sceneId ? c : { sceneId, sceneDocs: stripDocs.current },
+          ),
+        chip,
+        line,
+        'tool',
+        pointer,
+      );
+  };
+
   const onStripKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    const chip = target.closest<HTMLElement>('[data-chip]');
+    if (chip && isMenuKey(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      openChipMenu(chip);
+      return;
+    }
+    const checkpoint = checkpoints.find((c) => c.id === chip?.dataset['chip']);
+    if (checkpoint && event.key === 'Enter' && event.shiftKey) {
+      // ⇧⏎ on a restore point, as in its preview: a variant of it.
+      event.preventDefault();
+      if (!event.repeat) toVariant(checkpoint);
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       stepChip(target, event.key === 'ArrowRight' ? 1 : -1);
     } else if (event.key === 'Escape') {
@@ -168,6 +300,25 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
       if (selected) cards.current.get(selected.scene.id)?.focus();
     }
     // ↵ on a chip is the button's own click.
+  };
+
+  /** On a chapter's name, reached by ↑ from its first card: ↓ back, ←→, M. */
+  const onHeadKeyDown = (event: KeyboardEvent<HTMLElement>, ci: number) => {
+    // (Échap goes back to the text, as from a card.)
+    if (event.key === 'Escape') return;
+    event.stopPropagation();
+    const chapter = outline[ci];
+    if (!chapter || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (isMenuKey(event)) {
+      event.preventDefault();
+      openChapterMenu(chapter.id);
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      focusThing(chapter.scenes[0]?.id);
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      focusThing(outline[ci + (event.key === 'ArrowRight' ? 1 : -1)]?.id);
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -195,6 +346,9 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
     if (event.key === 'Escape') {
       handled();
       onClose();
+    } else if (isMenuKey(event)) {
+      handled();
+      openCardMenu(scene.id);
     } else if ((key === 'v' || key === 'h') && !event.metaKey && !event.ctrlKey && !event.altKey) {
       // V, H: into the variants or the restore points of the strip.
       handled();
@@ -219,6 +373,8 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
       handled();
       const next = column(ci)[si + (event.key === 'ArrowDown' ? 1 : -1)];
       if (next) setSelectedId(next.id);
+      // From the first card, up to the chapter's name (its menu).
+      else if (event.key === 'ArrowUp') focusThing(outline[ci]?.id);
     } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       handled();
       const step = event.key === 'ArrowRight' ? 1 : -1;
@@ -271,13 +427,29 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
         ].join(' · ')}
       </p>
       <div className="ch-overview-cols">
-        {outline.map((chapter) => (
+        {outline.map((chapter, ci) => (
           <div key={chapter.id} className="ch-overview-col" role="group" aria-label={chapter.title}>
-            <h3>
-              {chapter.title}
-              <span>
+            <h3
+              ref={(el) => {
+                if (el) heads.current.set(chapter.id, el);
+                else heads.current.delete(chapter.id);
+              }}
+              tabIndex={-1}
+              onKeyDown={(event) => onHeadKeyDown(event, ci)}
+              onContextMenu={(event) =>
+                menuGesture(event, (pointer) => openChapterMenu(chapter.id, pointer))
+              }
+            >
+              <span className="ch-overview-col-name">{chapter.title}</span>
+              <span className="ch-overview-col-words">
                 {number.format(chapter.scenes.reduce((a, s) => a + (words.get(s.id) ?? 0), 0))}
               </span>
+              <MoreButton
+                label={t('thingMenu.actionsOf.chapter', { name: chapter.title })}
+                shortcut={menuKey}
+                open={ctx.menuOf === `chapter:${chapter.id}`}
+                onOpen={() => openChapterMenu(chapter.id)}
+              />
             </h3>
             {chapter.scenes.map((scene) => (
               <article
@@ -299,7 +471,16 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
                 onFocus={() => setSelectedId(scene.id)}
                 onClick={() => setSelectedId(scene.id)}
                 onDoubleClick={() => onOpen(scene.id)}
+                onContextMenu={(event) =>
+                  menuGesture(event, (pointer) => openCardMenu(scene.id, pointer))
+                }
               >
+                <MoreButton
+                  label={t('thingMenu.actionsOf.scene', { name: scene.title })}
+                  shortcut={menuKey}
+                  open={ctx.menuOf === `scene:${scene.id}`}
+                  onOpen={() => openCardMenu(scene.id)}
+                />
                 <div className="ch-card-n">{numbers.get(scene.id)}</div>
                 <div className="ch-card-t">
                   {scene.title}
@@ -355,18 +536,29 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
             <span className="ch-label">
               {t('overview.variantsGroup')} <kbd>{t('overview.variantsKey')}</kbd>
             </span>
-            {selected.scene.variants.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                tabIndex={-1}
-                data-chip={v.id}
-                className={`ch-chip ch-strip-chip${v.id === selected.scene.activeVariantId ? ' is-chosen' : ''}`}
-                onClick={() => setActiveVariant(ctx.root, selected.scene.id, v.id)}
-              >
-                {variantLabel(t, selected.scene, v.id)}
-              </button>
-            ))}
+            <ul className="ch-strip-things" role="none">
+              {selected.scene.variants.map((v) => (
+                <StripThing
+                  key={v.id}
+                  label={t('thingMenu.actionsOf.variant', {
+                    name: variantLabel(t, selected.scene, v.id),
+                  })}
+                  menuKey={menuKey}
+                  open={ctx.menuOf === `variant:${v.id}`}
+                  onMenu={openChipMenu}
+                >
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    data-chip={v.id}
+                    className={`ch-chip ch-strip-chip${v.id === selected.scene.activeVariantId ? ' is-chosen' : ''}`}
+                    onClick={() => setActiveVariant(ctx.root, selected.scene.id, v.id)}
+                  >
+                    {variantLabel(t, selected.scene, v.id)}
+                  </button>
+                </StripThing>
+              ))}
+            </ul>
           </div>
           <div
             className="ch-strip-group"
@@ -380,22 +572,33 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
             {checkpoints.length === 0 && (
               <span className="ch-strip-none">{t('overview.noCheckpoint')}</span>
             )}
-            {checkpoints.slice(0, SHOWN_CHECKPOINTS).map((c, i, shown) => (
-              <button
-                key={c.id}
-                type="button"
-                tabIndex={-1}
-                data-chip={c.id}
-                className={`ch-chip ch-strip-chip${c.id === previewId ? ' is-lit' : ''}`}
-                onClick={() => setPreviewId(c.id)}
-              >
-                {chipDate(c, shown[i - 1], shown[i + 1])}{' '}
-                <span className="ch-strip-reason">
-                  {'· '}
-                  {c.label ? `« ${c.label} »` : t(`history.reason.${c.reason}`)}
-                </span>
-              </button>
-            ))}
+            <ul className="ch-strip-things" role="none">
+              {checkpoints.slice(0, SHOWN_CHECKPOINTS).map((c, i) => (
+                <StripThing
+                  key={c.id}
+                  label={t('thingMenu.actionsOf.checkpoint', {
+                    name: `${shownDate(i)} · ${reasonOf(c)}`,
+                  })}
+                  menuKey={menuKey}
+                  open={ctx.menuOf === `checkpoint:${c.id}`}
+                  onMenu={openChipMenu}
+                >
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    data-chip={c.id}
+                    className={`ch-chip ch-strip-chip${c.id === previewId ? ' is-lit' : ''}`}
+                    onClick={() => setPreviewId(c.id)}
+                  >
+                    {shownDate(i)}{' '}
+                    <span className="ch-strip-reason">
+                      {'· '}
+                      {reasonOf(c)}
+                    </span>
+                  </button>
+                </StripThing>
+              ))}
+            </ul>
             {checkpoints.length > SHOWN_CHECKPOINTS && (
               <button
                 type="button"
@@ -413,6 +616,35 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
         </footer>
       )}
     </section>
+  );
+}
+
+/** A variant or a restore point in the strip: its chip, and its « ⋯ » at the right end. */
+function StripThing({
+  label,
+  menuKey,
+  open,
+  onMenu,
+  children,
+}: {
+  readonly label: string;
+  readonly menuKey: string;
+  readonly open: boolean;
+  readonly onMenu: (chip: HTMLElement | null, pointer?: MenuPointer) => void;
+  readonly children: ReactNode;
+}) {
+  const line = useRef<HTMLLIElement>(null);
+  const chip = () => line.current?.querySelector<HTMLElement>('[data-chip]') ?? null;
+  return (
+    <li
+      ref={line}
+      role="none"
+      className="ch-strip-thing"
+      onContextMenu={(event) => menuGesture(event, (pointer) => onMenu(chip(), pointer))}
+    >
+      {children}
+      <MoreButton label={label} shortcut={menuKey} open={open} onOpen={() => onMenu(chip())} />
+    </li>
   );
 }
 

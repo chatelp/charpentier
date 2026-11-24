@@ -30,17 +30,46 @@
 
 .ch-overview-col h3 {
   display: flex;
-  justify-content: space-between;
-  margin: 0 4px 12px;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 2px 4px;
+  border-radius: var(--ch-radius-sm);
   font: 500 15px var(--ch-font-text);
+  outline: none;
 }
 
-.ch-overview-col h3 span {
+/* The name is cut first: its « ⋯ » keeps its place at the right end (docs/DESIGN.md §4.7). */
+.ch-overview-col-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ch-overview-col-words {
   color: var(--ch-faint);
   font: 500 var(--ch-ui-xs) var(--ch-font-ui);
 }
 
+.ch-overview-col h3 .ch-more {
+  margin-right: 0;
+}
+
+/* Reached from the keyboard, the name carries the light: the card under it waits. */
+.ch-overview-col h3:focus {
+  background: var(--ch-lit-bg);
+  box-shadow: var(--ch-lit);
+}
+
+.ch-overview-cols:has(h3:focus) .ch-card.is-selected:not(.is-current) {
+  background: transparent;
+  box-shadow: var(--ch-raise-s);
+}
+
 .ch-card {
+  position: relative;
   margin-bottom: 14px;
   padding: 12px 14px;
   border-radius: var(--ch-radius-md);
@@ -61,6 +90,14 @@
   box-shadow: var(--ch-lit);
   outline: 1.5px solid var(--ch-author);
   outline-offset: 3px;
+}
+
+/* In the card's top right corner, over the line of its number: nothing moves. */
+.ch-card .ch-more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  margin: 0;
 }
 
 .ch-card-n {
@@ -125,6 +162,24 @@
 
 .ch-strip-group .ch-label {
   margin-right: 6px;
+}
+
+.ch-strip-things {
+  display: contents;
+  list-style: none;
+}
+
+.ch-strip-thing {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ch-strip-thing .ch-chip {
+  margin-right: 0;
+}
+
+.ch-strip-thing .ch-more {
+  margin: 0;
 }
 
 .ch-strip-chip {
