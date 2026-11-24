@@ -1450,14 +1450,26 @@
       "scene": "Actions de la scène {{name}}",
       "chapter": "Actions du chapitre {{name}}",
       "variant": "Actions de la variante {{name}}",
-      "manuscript": "Actions du manuscrit {{name}}"
+      "manuscript": "Actions du manuscrit {{name}}",
+      "checkpoint": "Actions du point de restauration {{name}}",
+      "version": "Actions de la version de travail {{name}}",
+      "sheet": "Actions de la fiche {{name}}",
+      "note": "Actions de la note {{name}}",
+      "signal": "Actions de la remarque {{name}}",
+      "project": "Actions du projet {{name}}"
     },
     "head": "{{kind}} · {{name}}",
     "kind": {
       "scene": "Scène",
       "chapter": "Chapitre",
       "variant": "Variante",
-      "manuscript": "Manuscrit"
+      "manuscript": "Manuscrit",
+      "checkpoint": "Point de restauration",
+      "version": "Version de travail",
+      "sheet": "Fiche",
+      "note": "Note",
+      "signal": "Remarque",
+      "project": "Projet"
     },
     "back": "‹ Retour",
     "noMatch": "Aucun choix de ce nom.",
@@ -1481,7 +1493,21 @@
       "analyzeChapter": "Avis sur tout le chapitre",
       "reviewChapter": "Bilan du chapitre",
       "analyzeManuscript": "Avis sur tout le manuscrit",
-      "trash": "Mettre à la corbeille"
+      "trash": "Mettre à la corbeille",
+      "previewCheckpoint": "Voir l’aperçu",
+      "restoreCheckpoint": "Restaurer",
+      "checkpointToVariant": "En faire une variante",
+      "switchVersion": "Passer à cette version",
+      "validate": "Valider",
+      "reject": "Rejeter",
+      "reconsider": "Reprendre",
+      "correct": "Corriger",
+      "keep": "Garder telle quelle",
+      "showExchange": "Voir l’échange",
+      "moveNote": "Déplacer vers « {{notebook}} »",
+      "goToPassage": "Aller au passage",
+      "resolve": "Résolu",
+      "dismiss": "Ignorer"
     },
     "inert": {
       "firstScene": "C’est déjà la première scène.",
@@ -1490,7 +1516,18 @@
       "lastChapter": "C’est déjà le dernier chapitre.",
       "onlyChapter": "Le manuscrit n’a qu’un chapitre.",
       "onlyVariant": "Une scène garde au moins une variante.",
-      "compagnonOffline": "Le Compagnon est hors ligne."
+      "compagnonOffline": "Le Compagnon est hors ligne.",
+      "sceneLoading": "Le texte de la scène se charge.",
+      "noExchange": "L’échange d’où vient cette note n’est plus dans le fil.",
+      "noPassage": "Cette remarque ne vise pas un passage du texte."
+    },
+    "trashed": {
+      "note": "Note « {{name}} » mise à la corbeille.",
+      "project": "Projet « {{name}} » mis à la corbeille."
+    },
+    "undoTrash": {
+      "note": "Annuler la mise à la corbeille de la note {{name}}",
+      "project": "Annuler la mise à la corbeille du projet {{name}}"
     }
   }
 }

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useHostWords } from '../app/host-words';
 import { matchesCharacter } from '../commands/keybinding';
 import { filterByQuery } from '../commands/registry';
+import { PHONE } from './gestures';
 import {
   ariaKeyShortcut,
   isInert,
@@ -83,9 +84,16 @@ export function ThingMenuSheet({
       : parent?.choices;
 
   // Under the « ⋯ », right-aligned on it, or at the pointer; upward when room is short.
+  // On a phone, at the foot of the screen (`menu.css`).
   useLayoutEffect(() => {
     const el = sheet.current;
     if (!el) return;
+    if (window.matchMedia(PHONE).matches) {
+      el.style.left = '';
+      el.style.top = '';
+      el.dataset['placement'] = 'foot';
+      return;
+    }
     const { width, height } = el.getBoundingClientRect();
     const room = window.innerHeight - EDGE;
     // Where the sheet hangs: under the button (a little air between them), or at the pointer.
@@ -203,7 +211,17 @@ export function ThingMenuSheet({
     if (plain && key === 'Escape') return (handled(), leave());
     // Tab leaves a menu: it closes, the line has the focus again.
     if (key === 'Tab') return (handled(), leave());
-    if (plain && (key === 'Enter' || (key === ' ' && !(parent && query)))) {
+    const shown = entries.find(
+      (e) =>
+        !isInert(e) &&
+        e.keys?.some(
+          // (A bare ⏎ is the focused entry's.)
+          (chord) =>
+            (chord.key !== 'Enter' || chord.shift) && matchesCharacter(chord, event.nativeEvent),
+        ),
+    );
+    const direct = !parent && shown;
+    if (!direct && plain && (key === 'Enter' || (key === ' ' && !(parent && query)))) {
       handled();
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && sheet.current?.contains(focused)) focused.click();
@@ -216,17 +234,10 @@ export function ThingMenuSheet({
       if (key.length === 1) return (handled(), setQuery(query + key));
       return;
     }
-    // The key shown acts directly (⏎ is the focused entry's, above).
-    const hit = entries.find(
-      (e) =>
-        !isInert(e) &&
-        e.keys?.some(
-          (chord) => chord.key !== 'Enter' && matchesCharacter(chord, event.nativeEvent),
-        ),
-    );
-    if (hit) {
+    // The key shown acts directly.
+    if (direct) {
       handled();
-      activate(hit);
+      activate(direct);
     }
   };
 

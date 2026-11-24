@@ -1,9 +1,11 @@
+import type { TFunction } from 'i18next';
 import {
   formatBinding,
   parseKeybinding,
   type Chord,
   type PrimaryModifier,
 } from '../commands/keybinding';
+import type { Armed } from '../confirm/two-presses';
 
 /**
  * The menu of a thing (docs/DESIGN.md §4.7 « Le menu d'une chose », rule 1 of
@@ -117,6 +119,65 @@ export function commandKey(shortcut: string | undefined, chord: Chord | undefine
 }
 
 export const NO_KEY: MenuKey = { shortcut: undefined, keys: [] };
+
+/** The keys a list answers itself, by action, in the registry's syntax; the first one is shown. */
+export type SurfaceKeys<Name extends string = string> = Readonly<
+  Partial<Record<Name, readonly [string, ...string[]]>>
+>;
+
+/** The key of an action on a surface; none where that surface has no key for it. */
+export function surfaceKey<Name extends string>(
+  primary: PrimaryModifier,
+  keys: SurfaceKeys<Name>,
+  name: NoInfer<Name>,
+): MenuKey {
+  const bindings: readonly [string, ...string[]] | undefined = keys[name];
+  if (!bindings) return NO_KEY;
+  const [first, ...also] = bindings;
+  return ownKey(primary, first, ...also);
+}
+
+/** An entry of a menu; `inert` says why it does not apply now. */
+export const menuEntry = (
+  id: string,
+  label: string,
+  key: MenuKey,
+  action: Pick<MenuEntry, 'run' | 'choices' | 'empty' | 'command'>,
+  inert?: string | false,
+): MenuEntry => ({ id, label, ...key, ...action, ...(inert && { disabled: inert }) });
+
+/** The groups of a menu, without the entries that never concern the thing. */
+export const menuGroups = (
+  groups: readonly (Omit<MenuGroup, 'entries'> & {
+    readonly entries: readonly (MenuEntry | false | undefined)[];
+  })[],
+): MenuGroup[] =>
+  groups
+    .map((g) => ({ ...g, entries: g.entries.filter((e): e is MenuEntry => Boolean(e)) }))
+    .filter((g) => g.entries.length > 0);
+
+/**
+ * « Mettre à la corbeille », always the last entry; for a big piece (docs/DESIGN.md §4.7 « Les
+ * deux appuis »), the first press keeps the menu open and the entry reads « Confirmer : … »
+ * with the seconds left. `armed`: this very thing, waiting for its second press.
+ */
+export function trashMenuEntry(
+  t: TFunction,
+  key: MenuKey,
+  run: () => void,
+  { big = false, armed = null }: { readonly big?: boolean; readonly armed?: Armed | null } = {},
+): MenuEntry {
+  return {
+    ...menuEntry(
+      'trash',
+      armed ? t('confirm.phrase', { what: armed.what }) : t('thingMenu.entry.trash'),
+      key,
+      { run },
+    ),
+    keepOpen: big && !armed,
+    ...(armed && { countdown: t('confirm.left', { count: armed.left }), lit: true }),
+  };
+}
 
 /** A chord in the syntax of `aria-keyshortcuts` (« Meta+Shift+N », « Alt+ArrowUp », « R »). */
 export function ariaKeyShortcut(chord: Chord): string {

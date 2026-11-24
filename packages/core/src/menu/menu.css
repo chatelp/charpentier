@@ -145,3 +145,33 @@
 .ch-menu-countdown {
   font-variant-numeric: tabular-nums;
 }
+
+/* On a phone (web, docs/DESIGN.md §4.7): no hover, so the « ⋯ » is always there, at 60 %, and
+   the menu is a sheet at the foot of the screen, for the thumb, without keys. */
+@media (width < 600px) {
+  .ch-more {
+    opacity: 0.6;
+  }
+
+  /* A long press is the right click, not a selection of the text under the finger. */
+  :has(> .ch-more) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .ch-menu {
+    inset: auto 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    min-width: 0;
+    max-width: none;
+  }
+
+  .ch-menu-item {
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .ch-menu-item kbd {
+    display: none;
+  }
+}
