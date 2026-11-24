@@ -1,4 +1,4 @@
-import type { ProjectSummary } from '@charpentier/platform';
+import type { LibraryService, ProjectSummary } from '@charpentier/platform';
 import {
   activeVersionId,
   listTrashedVersions,
@@ -15,7 +15,7 @@ import {
   type VersionInfo,
 } from '@charpentier/schema';
 import type * as Y from 'yjs';
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDocSnapshot } from '../hooks/use-doc-snapshot';
 import {
@@ -25,15 +25,34 @@ import {
   versionLabel,
 } from '../commands/version-commands';
 import { CloseButton } from '../icons/CloseButton';
+import { useHostWords } from '../app/host-words';
+import { projectMenu } from '../library/project-menu';
+import { isMenuKey, MENU_KEY, menuAnchor, menuGesture, type MenuPointer } from '../menu/gestures';
+import { MoreButton } from '../menu/MoreButton';
+import type { ThingMenu } from '../menu/thing-menu';
 import { TrashFoot } from '../trash/TrashFoot';
 import { formatWhen } from '../work/work-format';
 import { playSound } from '../sound/sounds';
 import { renameProjectEverywhere } from './default-scene';
+import { versionArmId, versionMenu } from './version-menu';
 import type { WorkspaceContext } from './workspace-context';
 import './novel.css';
 
 /** How many of the other novels the sheet shows (the library holds them all). */
 const OTHERS = 3;
+
+/** Of a project's keys in the library, the one its line answers here too. */
+const OTHER_KEYS = { open: ['Enter'] } as const;
+
+/** The other projects, those opened last. */
+const otherProjects = async (
+  library: LibraryService,
+  projectId: string,
+): Promise<readonly ProjectSummary[]> =>
+  (await library.list())
+    .filter((p) => p.id !== projectId)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, OTHERS);
 
 /** The novel's working versions as the sheet and the title show them (DESIGN 1.20). */
 interface VersionsView {
@@ -170,7 +189,9 @@ export function NovelSheet({
   const [versionLineFocused, setVersionFocused] = useState(false);
   // A line trashed with the focus on it never blurs: no version left, no version's line.
   const versionFocused = versionLineFocused && several;
-  const editing = renaming || creating || renamingVersion !== null;
+  // Another project, renamed on its line.
+  const [renamingOther, setRenamingOther] = useState<string | null>(null);
+  const editing = renaming || creating || renamingVersion !== null || renamingOther !== null;
   const focusLater = (selector: string) =>
     requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(selector)?.focus());
   const [others, setOthers] = useState<readonly ProjectSummary[] | null>(null);
@@ -180,28 +201,29 @@ export function NovelSheet({
     close.current = onClose;
   });
 
+  const { library } = ctx.platform;
+  const { projectId } = ctx;
   useEffect(() => {
     let live = true;
-    ctx.platform.library.list().then(
-      (all) => {
-        if (live)
-          setOthers(
-            all
-              .filter((p) => p.id !== ctx.projectId)
-              .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-              .slice(0, OTHERS),
-          );
-      },
+    otherProjects(library, projectId).then(
+      (found) => live && setOthers(found),
       () => live && setOthers([]),
     );
     return () => {
       live = false;
     };
-  }, [ctx.platform, ctx.projectId]);
+  }, [library, projectId]);
+  const reloadOthers = async () => setOthers(await otherProjects(library, projectId));
 
-  // A click elsewhere closes the sheet (the button toggles it itself).
+  // A click elsewhere closes the sheet (the button toggles it itself); with the menu of one of
+  // its lines open, it closes that menu and does nothing more.
+  const menuOpen = useRef(false);
+  useLayoutEffect(() => {
+    menuOpen.current = ctx.menuOf !== null;
+  });
   useEffect(() => {
     const onDown = (event: MouseEvent) => {
+      if (menuOpen.current) return;
       const target = event.target as Element;
       if (ref.current?.contains(target) || target.closest?.('.ch-novel')) return;
       close.current(false);
@@ -211,8 +233,11 @@ export function NovelSheet({
   }, []);
 
   // The first focus: the first novel of the list (else the library), or the field.
+  const entered = useRef(false);
   useEffect(() => {
-    if (editing || others === null) return;
+    if (others === null || entered.current) return;
+    entered.current = true;
+    if (editing) return;
     const sheet = ref.current;
     (
       sheet?.querySelector<HTMLElement>('.ch-novel-other') ??
@@ -238,11 +263,10 @@ export function NovelSheet({
   ].join(' · ');
 
   // A working version is a big piece: it goes at the second press (DESIGN §4.7, rule 5).
-  const trashArm = (version: VersionInfo) => `trash:version:${version.id}`;
   const askTrash = (version: VersionInfo) => {
     const count = view.counts.get(version.id) ?? 0;
     ctx.confirmTwice({
-      id: trashArm(version),
+      id: versionArmId(version.id),
       what:
         count > 0
           ? t('confirm.what.version', { count })
@@ -270,6 +294,86 @@ export function NovelSheet({
     focusLater('.ch-novel-version.is-on');
   };
 
+  // ─── The menus of its lines (docs/DESIGN.md §4.7) ───────────────────────
+  const host = useHostWords();
+  const menuKey = host.key(MENU_KEY);
+  const ids = useId();
+  const openMenu = (
+    id: string,
+    build: (c: WorkspaceContext) => ThingMenu | null,
+    around: HTMLElement | null | undefined,
+    line: HTMLElement | null | undefined,
+    pointer?: MenuPointer,
+  ) => {
+    const anchor = menuAnchor(around, pointer);
+    if (anchor) ctx.openMenu({ id, anchor, surface: 'page', line: line ?? null, build });
+  };
+  const go = (versionId: string) => {
+    playSound('tic');
+    goToVersion(ctx, versionId);
+  };
+  const openVersionMenu = (versionId: string, pointer?: MenuPointer) => {
+    const line = ref.current?.querySelector<HTMLElement>(`[data-version="${versionId}"]`);
+    openMenu(
+      `version:${versionId}`,
+      (c) =>
+        versionMenu(c, versionId, {
+          go: () => go(versionId),
+          rename: () => setRenamingVersion(versionId),
+          askTrash,
+        }),
+      line,
+      line,
+      pointer,
+    );
+  };
+  const otherRow = (id: string) => `[data-other="${CSS.escape(id)}"] .ch-novel-other`;
+  // A project is a big piece too. Its keys in the library are not its line's here (R renames
+  // the open project): none is shown.
+  const otherArm = (p: ProjectSummary) => `trash:project:${p.id}`;
+  const askTrashOther = (p: ProjectSummary) =>
+    void ctx.confirmTwice({
+      id: otherArm(p),
+      what: t('confirm.what.project', { name: p.title }),
+      where: 'inline',
+      run: () => void trashOther(p),
+    });
+  const trashOther = async (p: ProjectSummary) => {
+    const at = others?.indexOf(p) ?? -1;
+    const next = others?.[at + 1] ?? others?.[at - 1];
+    await library.trash(p.id);
+    ctx.offerUndo({
+      message: t('thingMenu.trashed.project', { name: p.title }),
+      name: p.title,
+      label: t('thingMenu.undoTrash.project', { name: p.title }),
+      undo: () =>
+        void library.restore(p.id).then(async () => {
+          await reloadOthers();
+          focusLater(otherRow(p.id));
+        }),
+    });
+    await reloadOthers();
+    focusLater(next ? otherRow(next.id) : '.ch-novel-all');
+  };
+  const openOtherMenu = (p: ProjectSummary, pointer?: MenuPointer) => {
+    const line = ref.current?.querySelector<HTMLElement>(otherRow(p.id));
+    openMenu(
+      `project:${p.id}`,
+      (c) =>
+        projectMenu(c.t, c.platform.keybindings.primaryModifier, {
+          name: p.title,
+          keys: OTHER_KEYS,
+          armed: c.armed?.id === otherArm(p) ? c.armed : null,
+          open: () => c.openProject(p.id),
+          rename: () => setRenamingOther(p.id),
+          askTrash: () => askTrashOther(p),
+        }),
+      line?.parentElement,
+      line,
+      pointer,
+    );
+  };
+
   const rows = () => [
     ...(ref.current?.querySelectorAll<HTMLElement>('[data-novel-row], [data-trash-row]') ?? []),
   ];
@@ -288,6 +392,9 @@ export function NovelSheet({
       } else if (renamingVersion !== null) {
         focusLater(`[data-version="${renamingVersion}"]`);
         setRenamingVersion(null);
+      } else if (renamingOther !== null) {
+        focusLater(otherRow(renamingOther));
+        setRenamingOther(null);
       } else onClose(true);
       return;
     }
@@ -298,7 +405,15 @@ export function NovelSheet({
     const version = view.versions.find((v) => v.id === line?.dataset['version']);
     // On a line of the trash, R is nobody's: it would rename the project (rule 6).
     const inTrash = (event.target as HTMLElement).closest('.ch-trash-foot') !== null;
-    if (key === 'r' && !inTrash && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    const otherId = (event.target as HTMLElement).closest<HTMLElement>('[data-other]')?.dataset[
+      'other'
+    ];
+    const other = others?.find((p) => p.id === otherId);
+    if (isMenuKey(event) && (version || other)) {
+      handled();
+      if (version) openVersionMenu(version.id);
+      else if (other) openOtherMenu(other);
+    } else if (key === 'r' && !inTrash && !event.metaKey && !event.ctrlKey && !event.altKey) {
       handled();
       if (version) setRenamingVersion(version.id);
       else setRenaming(true);
@@ -392,31 +507,32 @@ export function NovelSheet({
                   when: openedWhen(t, ctx.language, v.usedAt ?? v.createdAt),
                 });
             const on = v.id === view.active;
-            const go = () => {
-              playSound('tic');
-              goToVersion(ctx, v.id);
-            };
             return (
               <div
                 key={v.id}
                 role="radio"
                 aria-checked={on}
+                // Its words, without the « ⋯ » and the buttons of its line.
+                aria-labelledby={`${ids}-${v.id} ${ids}-${v.id}-note`}
                 tabIndex={0}
                 className={`ch-novel-version${on ? ' is-on' : ''}`}
                 data-novel-row
                 data-version={v.id}
                 onFocus={() => setVersionFocused(true)}
                 onBlur={() => setVersionFocused(false)}
-                onClick={go}
+                onClick={() => go(v.id)}
+                onContextMenu={(event) =>
+                  menuGesture(event, (pointer) => openVersionMenu(v.id, pointer))
+                }
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter' && event.key !== ' ') return;
                   event.preventDefault();
                   event.stopPropagation();
-                  go();
+                  go(v.id);
                 }}
               >
-                <b>{name}</b>
-                <small>{note}</small>
+                <b id={`${ids}-${v.id}`}>{name}</b>
+                <small id={`${ids}-${v.id}-note`}>{note}</small>
                 <span className="ch-novel-version-actions">
                   <button
                     type="button"
@@ -431,7 +547,8 @@ export function NovelSheet({
                     <kbd>{t('versions.renameKey')}</kbd>
                   </button>
                   {!v.isMain &&
-                    (ctx.armed?.id === trashArm(v) ? (
+                    // (Its menu, when it is open, asks for the second press itself.)
+                    (ctx.armed?.id === versionArmId(v.id) && ctx.menuOf !== `version:${v.id}` ? (
                       <button
                         type="button"
                         tabIndex={-1}
@@ -462,6 +579,12 @@ export function NovelSheet({
                       </button>
                     ))}
                 </span>
+                <MoreButton
+                  label={t('thingMenu.actionsOf.version', { name })}
+                  shortcut={menuKey}
+                  open={ctx.menuOf === `version:${v.id}`}
+                  onOpen={() => openVersionMenu(v.id)}
+                />
               </div>
             );
           })}
@@ -533,18 +656,48 @@ export function NovelSheet({
       <div className="ch-novel-rule" />
       <p className="ch-label">{t('novel.others')}</p>
       {others?.length === 0 && <p className="ch-novel-alone">{t('novel.alone')}</p>}
-      {others?.map((p) => (
-        <button
-          key={p.id}
-          type="button"
-          className="ch-novel-other"
-          data-novel-row
-          onClick={() => ctx.openProject(p.id)}
-        >
-          <b>{p.title}</b>
-          <small>{openedWhen(t, ctx.language, p.updatedAt)}</small>
-        </button>
-      ))}
+      {others?.map((p) =>
+        renamingOther === p.id ? (
+          <NameField
+            key={p.id}
+            initial={p.title}
+            label={t('novel.titleField')}
+            submit={t('novel.rename')}
+            onDone={(next) => {
+              setRenamingOther(null);
+              if (next)
+                void renameProjectEverywhere(ctx.platform, p.id, next).then(async () => {
+                  await reloadOthers();
+                  focusLater(otherRow(p.id));
+                });
+              else focusLater(otherRow(p.id));
+            }}
+          />
+        ) : (
+          <div
+            key={p.id}
+            className="ch-novel-other-line"
+            data-other={p.id}
+            onContextMenu={(event) => menuGesture(event, (pointer) => openOtherMenu(p, pointer))}
+          >
+            <button
+              type="button"
+              className="ch-novel-other"
+              data-novel-row
+              onClick={() => ctx.openProject(p.id)}
+            >
+              <b>{p.title}</b>
+              <small>{openedWhen(t, ctx.language, p.updatedAt)}</small>
+            </button>
+            <MoreButton
+              label={t('thingMenu.actionsOf.project', { name: p.title })}
+              shortcut={menuKey}
+              open={ctx.menuOf === `project:${p.id}`}
+              onOpen={() => openOtherMenu(p)}
+            />
+          </div>
+        ),
+      )}
       <div className="ch-novel-actions">
         <button
           type="button"

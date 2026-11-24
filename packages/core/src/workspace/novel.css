@@ -189,13 +189,26 @@
   color: var(--ch-muted);
 }
 
+/* A line: the project, and its « ⋯ » over the room kept at its right end (docs/DESIGN.md §4.7). */
+.ch-novel-other-line {
+  position: relative;
+  margin: 0 -8px;
+}
+
+.ch-novel-other-line .ch-more {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  margin: -12px 0 0;
+}
+
 .ch-novel-other {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  width: calc(100% + 16px);
-  margin: 0 -8px;
-  padding: 6px 8px;
+  width: 100%;
+  margin: 0;
+  padding: 6px 38px 6px 8px;
   border: 0;
   border-radius: var(--ch-radius-sm);
   background: transparent;

@@ -58,7 +58,7 @@ describe('the novel’s title (docs/DESIGN.md §4.8, 1.19)', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Le projet' });
     expect(button().getAttribute('aria-expanded')).toBe('true');
     expect(sheet.textContent).toContain('Roman · 1 chapitre · 1 scène · 0 mot');
-    await within(sheet).findByRole('button', { name: /Le Phare des Sept-Îles/ });
+    await within(sheet).findByRole('button', { name: /^Le Phare des Sept-Îles/ });
     const others = [...sheet.querySelectorAll<HTMLElement>('.ch-novel-other')];
     expect(others.map((b) => b.querySelector('b')?.textContent)).toEqual([
       'Le Phare des Sept-Îles',
@@ -110,7 +110,7 @@ describe('the novel’s title (docs/DESIGN.md §4.8, 1.19)', () => {
     await userEvent.click(button());
     const sheet = await screen.findByRole('dialog', { name: 'Le projet' });
     // The test runs without the app's styles, where surfaces overlap: clicked through the DOM.
-    (await within(sheet).findByRole('button', { name: /La Saison des cerises/ })).click();
+    (await within(sheet).findByRole('button', { name: /^La Saison des cerises/ })).click();
     await waitFor(() => expect(button().textContent).toContain('La Saison des cerises'));
   });
 
