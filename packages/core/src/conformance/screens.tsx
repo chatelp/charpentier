@@ -1,6 +1,8 @@
+import { authorWriteNote, createAgentWriter, guids } from '@charpentier/schema';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { expect } from 'vitest';
+import type * as Y from 'yjs';
 import { createFakeCompagnon } from '../testing/fake-compagnon';
 import { waitClock } from '../mentor/answer-wait';
 import { hostPrimary, startApp } from './app-under-test';
@@ -154,6 +156,14 @@ export const SCREENS: Readonly<Record<string, () => Promise<unknown>>> = {
     await userEvent.keyboard(chord('l'));
     await screen.findByRole('tab', { name: /Points à traiter/ });
   },
+  'the Compagnon panel, a proposed sheet to deal with': async () => {
+    const { docs, prefs } = await written();
+    const root = docs.get(guids.project(String(prefs.get('lastProjectId')))) as Y.Doc;
+    createAgentWriter(root, 'test').proposeEntity('characters', { name: 'Paul' }, []);
+    createAgentWriter(root, 'test').raiseSignal({ kind: 'craft', message: 'Le rythme.' });
+    await userEvent.keyboard(chord('l'));
+    await screen.findByRole('option', { name: /Paul/ });
+  },
   // Waiting for his answer, long enough for « Arrêter » to be in plain sight (DESIGN 1.34).
   'the conversation, waiting for the Compagnon': async () => {
     await written({ platform: { agents: createFakeCompagnon().agents } });
@@ -191,6 +201,20 @@ export const SCREENS: Readonly<Record<string, () => Promise<unknown>>> = {
     await userEvent.keyboard(chord('{Shift>}p{/Shift}'));
     await waitFor(() => expect(document.querySelector('.ch-overview')).not.toBeNull());
   },
+  'the project sheet, with other projects': async () => {
+    const { platform } = await written();
+    await platform.library.create({ title: 'La serre', kind: 'novel' });
+    await userEvent.click(screen.getByRole('button', { name: /renommer, changer de projet/ }));
+    await screen.findByRole('button', { name: 'Actions du projet La serre' });
+  },
+  'the menu of a card, in the overview': async () => {
+    await written();
+    await userEvent.keyboard(chord('{Shift>}p{/Shift}'));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Actions de la scène La maison' }),
+    );
+    await screen.findByRole('menu', { name: 'Scène · La maison' });
+  },
   'the Atelier, a character': async () => {
     await written();
     await command('Nouveau personnage');
@@ -201,6 +225,16 @@ export const SCREENS: Readonly<Record<string, () => Promise<unknown>>> = {
     await written();
     await userEvent.keyboard(chord('7'));
     await waitFor(() => expect(document.querySelector('.ch-atelier')).not.toBeNull());
+  },
+  'the Carnet, a note': async () => {
+    const { docs, prefs } = await written();
+    const mentor = docs.get(guids.mentor(String(prefs.get('lastProjectId')))) as Y.Doc;
+    authorWriteNote(mentor, {
+      path: '/memories/projet/histoire/le-fleuve.md',
+      text: '# Le fleuve\nIl monte depuis trois jours.',
+    });
+    await userEvent.keyboard(chord('7'));
+    await screen.findByRole('article', { name: /Le fleuve/ });
   },
   'the settings': async () => {
     await written();

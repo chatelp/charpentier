@@ -45,29 +45,24 @@ export async function answer(text: string) {
 
 /**
  * The « ⋯ » (a real click), the right click and `M` (from the line that has the focus) open the
- * same menu, and Échap gives `line` the focus back.
+ * same menu, and Échap gives the line the focus back.
  */
 export async function opensThreeWays(options: {
   readonly button: string | (() => HTMLElement);
   readonly head: string;
-  /** Where the right click lands. */
+  /** The line: where the right click lands, and what has the focus again. */
   readonly target: () => HTMLElement;
-  /** What has the focus again (the target, by default). */
-  readonly line?: () => HTMLElement;
   /** Entries with their keys, in order. */
   readonly content: readonly string[];
-  /** No line takes the focus for it (the head of a sheet): no `M`. */
-  readonly noKey?: boolean;
 }) {
-  const line = options.line ?? options.target;
   const closes = async () => {
     await userEvent.keyboard('{Escape}');
     await noMenu();
-    await waitFor(() => expect(document.activeElement).toBe(line()));
+    await waitFor(() => expect(document.activeElement).toBe(options.target()));
   };
   const button = typeof options.button === 'string' ? more(options.button) : options.button();
   expect(button.getAttribute('aria-haspopup')).toBe('menu');
-  expect(button.title).toBe(options.noKey ? 'Actions' : `Actions (${key('m')})`);
+  expect(button.title).toBe(`Actions (${key('m')})`);
   await userEvent.click(button);
   let sheet = await menu(options.head);
   expect(button.getAttribute('aria-expanded')).toBe('true');
@@ -80,7 +75,6 @@ export async function opensThreeWays(options: {
   sheet = await menu(options.head);
   expect(entries(sheet)).toEqual(options.content);
   await closes();
-  if (options.noKey) return;
 
   for (const press of ['m', '{Shift>}{F10}{/Shift}']) {
     await userEvent.keyboard(press);

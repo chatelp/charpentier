@@ -536,6 +536,11 @@
   margin: 0 0 0 -8px;
 }
 
+/* The sheet is the thing: seen as soon as the mouse is anywhere on it. */
+.ch-sheet-body:hover > .ch-sheet-head > .ch-more {
+  opacity: 1;
+}
+
 .ch-sheet-head .ch-more:focus-visible {
   box-shadow: var(--ch-raise-s);
   color: var(--ch-ink);
