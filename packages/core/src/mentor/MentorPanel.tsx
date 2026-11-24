@@ -1,19 +1,24 @@
 import {
-  acceptProposal,
   dismissSignal,
   rejectEntity,
-  readFieldRef,
   rejectProposal,
   resolveSignal,
-  validateEntity,
   type EntityModule,
   type FieldRef,
   type OutlineChapter,
   type Signal,
 } from '@charpentier/schema';
-import { acceptAndKeep } from '../atelier/atelier-actions';
+import { acceptAndKeep, validateSheet } from '../atelier/atelier-actions';
 import { firstEvidenceScene } from '../atelier/atelier-data';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { playSound } from '../sound/sounds';
 import type * as Y from 'yjs';
@@ -25,6 +30,13 @@ import { signalLevel } from './signal-decorations';
 import { StyleCitation } from './StyleCitation';
 import { PanelTitle } from '../icons/Pictogram';
 import { PanelEntryContext, usePanelEntry } from '../workspace/panel-entry';
+import { usePlatform } from '../app/platform-context';
+import { useHostWords } from '../app/host-words';
+import { isMenuKey, MENU_KEY, menuAnchor, menuGesture, type MenuPointer } from '../menu/gestures';
+import { MoreButton } from '../menu/MoreButton';
+import { OwnMenuHost, useOwnMenu } from '../menu/OwnMenu';
+import type { ThingMenu } from '../menu/thing-menu';
+import { pointMenu } from './point-menu';
 
 export interface MentorPanelProps {
   readonly root: Y.Doc;
@@ -102,6 +114,8 @@ const railOf = (module: FieldRef['module']): AtelierModule =>
  */
 export function MentorPanel(props: MentorPanelProps) {
   const { t } = useTranslation();
+  const host = useHostWords();
+  const primary = usePlatform().keybindings.primaryModifier;
   const { signals, sceneId, outline, sceneOrder, root } = props;
   const numbers = useMemo(() => sceneNumbers(outline), [outline]);
   const atelier = useDocSnapshot(root, readAtelier);
@@ -230,14 +244,7 @@ export function MentorPanel(props: MentorPanelProps) {
       else rejectProposal(root, ref);
     } else if (accept) {
       // A new entry is taken with its name; its other fields wait for the author, one by one.
-      validateEntity(root, proposal.module, proposal.entityId);
-      const def = moduleDefs[proposal.module];
-      const titleRef: FieldRef = {
-        module: proposal.module,
-        entityId: proposal.entityId,
-        field: def.kind === 'entity' ? def.titleField : 'title',
-      };
-      if (readFieldRef(root, titleRef).status === 'proposed') acceptProposal(root, titleRef);
+      validateSheet(root, proposal.module, proposal.entityId);
     } else rejectEntity(root, proposal.module, proposal.entityId);
   };
 
@@ -250,6 +257,65 @@ export function MentorPanel(props: MentorPanelProps) {
       });
   };
 
+  const deal = (signal: Signal, how: 'resolve' | 'dismiss') => {
+    playSound(how === 'resolve' ? 'click' : 'toc');
+    if (how === 'resolve') resolveSignal(root, signal.id);
+    else dismissSignal(root, signal.id);
+  };
+  /** The point leaves the list: the next one, else the one before, has the focus. */
+  const leave = (point: Point) => {
+    const index = flat.indexOf(point);
+    setSelectedId((flat[index + 1] ?? flat[index - 1])?.id);
+    follow.current = true;
+  };
+
+  // ─── The menu of a point (docs/DESIGN.md §4.7) ──────────────────────────
+  const menu = useOwnMenu();
+  const menuId = (point: Point) => `point:${point.id}`;
+  const nameOf = (point: Point) =>
+    point.kind === 'proposal'
+      ? point.proposal.title
+      : (point.signal.title ?? t(`mentor.kind.${point.signal.kind}`));
+  const openMenu = (point: Point, pointer?: MenuPointer) => {
+    const line =
+      list.current?.querySelector<HTMLElement>(`[data-point="${CSS.escape(point.id)}"]`) ?? null;
+    const anchor = menuAnchor(line, pointer);
+    if (!anchor) return;
+    // The keys of the list act on the point that has the light: this one, menu closed too.
+    setSelectedId(point.id);
+    menu.openMenu({ id: menuId(point), anchor, surface: 'tool', line });
+  };
+  const menuOfPoint = (point: Point): ThingMenu =>
+    pointMenu(
+      t,
+      primary,
+      point.kind === 'signal'
+        ? {
+            kind: 'signal',
+            name: nameOf(point),
+            passage: point.signal.textAnchor !== undefined,
+            open: () => open(point),
+            resolve: () => {
+              deal(point.signal, 'resolve');
+              leave(point);
+            },
+            dismiss: () => {
+              deal(point.signal, 'dismiss');
+              leave(point);
+            },
+          }
+        : {
+            kind: 'proposal',
+            name: nameOf(point),
+            open: () => open(point),
+            decide: (accept) => {
+              decide(point.proposal, accept);
+              leave(point);
+            },
+          },
+    );
+  const ids = useId();
+
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
     // Typing in the conversation, or moving the slider, is not for this list.
@@ -257,7 +323,6 @@ export function MentorPanel(props: MentorPanelProps) {
     if (props.tab !== 'points' || target.closest('textarea, input, [role="slider"]')) return;
     const key = event.key.toLowerCase();
     const index = selected ? flat.indexOf(selected) : -1;
-    const next = flat[index + 1] ?? flat[index - 1];
     const move = (step: number) => {
       const target = flat[Math.max(0, Math.min(flat.length - 1, index + step))];
       if (target) setSelectedId(target.id);
@@ -266,6 +331,9 @@ export function MentorPanel(props: MentorPanelProps) {
     if (event.key === 'Escape') {
       event.preventDefault();
       props.onClose();
+    } else if (isMenuKey(event) && selected) {
+      event.preventDefault();
+      openMenu(selected);
     } else if (event.key === 'ArrowDown' || key === 'j') {
       event.preventDefault();
       move(1);
@@ -277,16 +345,12 @@ export function MentorPanel(props: MentorPanelProps) {
       open(selected);
     } else if ((key === 'r' || key === 'i') && selected?.kind === 'signal') {
       event.preventDefault();
-      playSound(key === 'r' ? 'click' : 'toc');
-      if (key === 'r') resolveSignal(root, selected.id);
-      else dismissSignal(root, selected.id);
-      setSelectedId(next?.id);
-      follow.current = true;
+      deal(selected.signal, key === 'r' ? 'resolve' : 'dismiss');
+      leave(selected);
     } else if ((key === 'v' || key === 'x') && selected?.kind === 'proposal') {
       event.preventDefault();
       decide(selected.proposal, key === 'v');
-      setSelectedId(next?.id);
-      follow.current = true;
+      leave(selected);
     }
   };
 
@@ -298,142 +362,178 @@ export function MentorPanel(props: MentorPanelProps) {
         : undefined;
 
   return (
-    <aside
-      ref={panel}
-      className="ch-mentor-panel ch-raised ch-tool"
-      aria-label={t('mentor.panel')}
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-    >
-      <PanelTitle
-        picto="compagnon"
-        variant="mentor"
-        onClose={props.onClose}
-        name={t('mentor.name')}
-        context={props.state}
-      />
-      <div className="ch-seg" role="tablist" aria-label={t('mentor.panel')}>
-        {(['points', 'conversation'] as const).map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            role="tab"
-            tabIndex={-1}
-            aria-selected={props.tab === tab}
-            className={props.tab === tab ? 'is-on' : undefined}
-            onClick={() => props.onTab(tab)}
-          >
-            {t(`mentor.tabs.${tab}`)}
-            {tab === 'points' && flat.length > 0 && (
-              <span className="ch-seg-count">{flat.length}</span>
-            )}
-          </button>
-        ))}
-      </div>
-      {props.header}
-      {props.blocked}
-      {props.tab === 'conversation' ? (
-        <PanelEntryContext.Provider value={props.entry}>
-          {props.conversation}
-        </PanelEntryContext.Provider>
-      ) : (
-        <>
-          <ul
-            ref={list}
-            hidden={flat.length === 0}
-            className="ch-points"
-            role="listbox"
-            tabIndex={flat.length ? -1 : 0}
-            aria-label={t('mentor.tabs.points')}
-          >
-            {groups.map((group) => (
-              <li key={group.key} role="presentation">
-                <p className="ch-points-group ch-label ch-engraved">{group.label}</p>
-                <ul role="presentation" className="ch-points-items">
-                  {group.points.map((point) => (
-                    <li
-                      key={point.id}
-                      role="option"
-                      aria-selected={point.id === selected?.id}
-                      tabIndex={point.id === selected?.id ? 0 : -1}
-                      className="ch-point"
-                      onClick={() => setSelectedId(point.id)}
-                      onFocus={() => setSelectedId(point.id)}
-                      onDoubleClick={() => open(point)}
-                    >
-                      {point.kind === 'signal' ? (
-                        <>
-                          <span
-                            className="ch-point-pastille"
-                            data-level={signalLevel(point.signal.kind)}
-                          />
-                          <span className="ch-point-kind ch-label">
-                            {t(`mentor.kind.${point.signal.kind}`)}
-                            {sceneLabel(point.signal) && <em> · {sceneLabel(point.signal)}</em>}
-                          </span>
-                          {point.signal.title && (
-                            <span className="ch-point-title">{point.signal.title}</span>
-                          )}
-                          <span className="ch-point-message">{point.signal.message}</span>
-                          {props.onOpenStyleChoice && (
-                            <StyleCitation
-                              root={root}
-                              choiceId={point.signal.styleChoiceId}
-                              onOpen={props.onOpenStyleChoice}
-                            />
-                          )}
-                        </>
-                      ) : (
-                        <>
-                          <span className="ch-point-pastille" data-level={2} />
-                          <span className="ch-point-kind ch-label">
-                            {t(`atelier.kind.${point.proposal.module}`)}
-                            {point.proposal.sceneId && numbers.get(point.proposal.sceneId) && (
-                              <em> · {numbers.get(point.proposal.sceneId)}</em>
-                            )}
-                          </span>
-                          <span className="ch-point-title">{point.proposal.title}</span>
-                          <span className="ch-point-message">{point.proposal.detail}</span>
-                          <span className="ch-point-actions">
-                            <button
-                              type="button"
-                              tabIndex={-1}
-                              className="ch-btn is-mentor"
-                              onClick={() => decide(point.proposal, true)}
-                            >
-                              {t('atelier.accept')} <kbd>{t('atelier.acceptKey')}</kbd>
-                            </button>
-                            <button
-                              type="button"
-                              tabIndex={-1}
-                              className="ch-btn"
-                              onClick={() => decide(point.proposal, false)}
-                            >
-                              {t('atelier.reject')} <kbd>{t('atelier.rejectKey')}</kbd>
-                            </button>
-                          </span>
-                        </>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-          {flat.length === 0 && (
-            <div className="ch-points-empty">
-              <p>{t('mentor.noPoints')}</p>
-              {props.onAnalyze && (
-                <button type="button" className="ch-btn is-mentor" onClick={props.onAnalyze}>
-                  {t('mentor.askOpinion')}
-                  {props.analyzeShortcut && <kbd>{props.analyzeShortcut}</kbd>}
-                </button>
+    <>
+      <aside
+        ref={panel}
+        className="ch-mentor-panel ch-raised ch-tool"
+        aria-label={t('mentor.panel')}
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+      >
+        <PanelTitle
+          picto="compagnon"
+          variant="mentor"
+          onClose={props.onClose}
+          name={t('mentor.name')}
+          context={props.state}
+        />
+        <div className="ch-seg" role="tablist" aria-label={t('mentor.panel')}>
+          {(['points', 'conversation'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              tabIndex={-1}
+              aria-selected={props.tab === tab}
+              className={props.tab === tab ? 'is-on' : undefined}
+              onClick={() => props.onTab(tab)}
+            >
+              {t(`mentor.tabs.${tab}`)}
+              {tab === 'points' && flat.length > 0 && (
+                <span className="ch-seg-count">{flat.length}</span>
               )}
-            </div>
-          )}
-          <p className="ch-panel-hint">{t('mentor.pointsHint')}</p>
-        </>
-      )}
-    </aside>
+            </button>
+          ))}
+        </div>
+        {props.header}
+        {props.blocked}
+        {props.tab === 'conversation' ? (
+          <PanelEntryContext.Provider value={props.entry}>
+            {props.conversation}
+          </PanelEntryContext.Provider>
+        ) : (
+          <>
+            <ul
+              ref={list}
+              hidden={flat.length === 0}
+              className="ch-points"
+              role="listbox"
+              tabIndex={flat.length ? -1 : 0}
+              aria-label={t('mentor.tabs.points')}
+            >
+              {groups.map((group) => (
+                <li key={group.key} role="presentation">
+                  <p className="ch-points-group ch-label ch-engraved">{group.label}</p>
+                  <ul role="presentation" className="ch-points-items">
+                    {group.points.map((point) => (
+                      <li
+                        key={point.id}
+                        role="option"
+                        data-point={point.id}
+                        aria-selected={point.id === selected?.id}
+                        // Its words, without the « ⋯ » and the buttons of its line.
+                        aria-labelledby={['kind', 'title', 'message']
+                          .map((part) => `${ids}-${part}-${point.id}`)
+                          .join(' ')}
+                        tabIndex={point.id === selected?.id ? 0 : -1}
+                        className="ch-point"
+                        onClick={() => setSelectedId(point.id)}
+                        onFocus={() => setSelectedId(point.id)}
+                        onDoubleClick={() => open(point)}
+                        onContextMenu={(event) =>
+                          menuGesture(event, (pointer) => openMenu(point, pointer))
+                        }
+                      >
+                        <MoreButton
+                          label={t(
+                            point.kind === 'signal'
+                              ? 'thingMenu.actionsOf.signal'
+                              : 'thingMenu.actionsOf.sheet',
+                            { name: nameOf(point) },
+                          )}
+                          shortcut={host.key(MENU_KEY)}
+                          open={menu.menuOf === menuId(point)}
+                          onOpen={() => openMenu(point)}
+                        />
+                        {point.kind === 'signal' ? (
+                          <>
+                            <span
+                              className="ch-point-pastille"
+                              data-level={signalLevel(point.signal.kind)}
+                            />
+                            <span id={`${ids}-kind-${point.id}`} className="ch-point-kind ch-label">
+                              {t(`mentor.kind.${point.signal.kind}`)}
+                              {sceneLabel(point.signal) && <em> · {sceneLabel(point.signal)}</em>}
+                            </span>
+                            {point.signal.title && (
+                              <span id={`${ids}-title-${point.id}`} className="ch-point-title">
+                                {point.signal.title}
+                              </span>
+                            )}
+                            <span id={`${ids}-message-${point.id}`} className="ch-point-message">
+                              {point.signal.message}
+                            </span>
+                            {props.onOpenStyleChoice && (
+                              <StyleCitation
+                                root={root}
+                                choiceId={point.signal.styleChoiceId}
+                                onOpen={props.onOpenStyleChoice}
+                              />
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <span className="ch-point-pastille" data-level={2} />
+                            <span id={`${ids}-kind-${point.id}`} className="ch-point-kind ch-label">
+                              {t(`atelier.kind.${point.proposal.module}`)}
+                              {point.proposal.sceneId && numbers.get(point.proposal.sceneId) && (
+                                <em> · {numbers.get(point.proposal.sceneId)}</em>
+                              )}
+                            </span>
+                            <span id={`${ids}-title-${point.id}`} className="ch-point-title">
+                              {point.proposal.title}
+                            </span>
+                            <span id={`${ids}-message-${point.id}`} className="ch-point-message">
+                              {point.proposal.detail}
+                            </span>
+                            <span className="ch-point-actions">
+                              <button
+                                type="button"
+                                tabIndex={-1}
+                                className="ch-btn is-mentor"
+                                onClick={() => decide(point.proposal, true)}
+                              >
+                                {t('atelier.accept')} <kbd>{t('atelier.acceptKey')}</kbd>
+                              </button>
+                              <button
+                                type="button"
+                                tabIndex={-1}
+                                className="ch-btn"
+                                onClick={() => decide(point.proposal, false)}
+                              >
+                                {t('atelier.reject')} <kbd>{t('atelier.rejectKey')}</kbd>
+                              </button>
+                            </span>
+                          </>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+            {flat.length === 0 && (
+              <div className="ch-points-empty">
+                <p>{t('mentor.noPoints')}</p>
+                {props.onAnalyze && (
+                  <button type="button" className="ch-btn is-mentor" onClick={props.onAnalyze}>
+                    {t('mentor.askOpinion')}
+                    {props.analyzeShortcut && <kbd>{props.analyzeShortcut}</kbd>}
+                  </button>
+                )}
+              </div>
+            )}
+            <p className="ch-panel-hint">{t('mentor.pointsHint')}</p>
+          </>
+        )}
+      </aside>
+      <OwnMenuHost
+        menu={menu}
+        build={(id) => {
+          const point = flat.find((p) => menuId(p) === id);
+          return point ? menuOfPoint(point) : null;
+        }}
+      />
+    </>
   );
 }

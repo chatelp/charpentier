@@ -215,6 +215,7 @@
 }
 
 .ch-point {
+  position: relative;
   display: grid;
   grid-template-columns: 14px 1fr;
   gap: 2px 10px;
@@ -248,7 +249,16 @@
   opacity: var(--ch-mentor-l2);
 }
 
+/* At the right end of its first line, whose words are cut before it (docs/DESIGN.md §4.7). */
+.ch-point .ch-more {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  margin: 0;
+}
+
 .ch-point-kind {
+  padding-right: 24px;
   color: var(--ch-mentor);
 }
 
