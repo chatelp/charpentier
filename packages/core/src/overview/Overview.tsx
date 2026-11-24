@@ -205,34 +205,29 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
     keys: OVERVIEW_KEYS,
     neighbour: cardNeighbour,
   };
-  /** `line`: what has the focus again; its « ⋯ » is in `around`. */
+  /**
+   * `line`: what has the focus again; its « ⋯ » is in `around`. The menu is the page's here,
+   * of the strip's chips too: it opens over the page.
+   */
   const openMenu = (
     id: string,
     build: (c: WorkspaceContext) => ThingMenu | null,
     line: HTMLElement | null,
     around: HTMLElement | null,
-    surface: 'tool' | 'page',
     pointer?: MenuPointer,
   ) => {
     const anchor = menuAnchor(around, pointer);
-    if (anchor) ctx.openMenu({ id, anchor, surface, line, build });
+    if (anchor) ctx.openMenu({ id, anchor, surface: 'page', line, build });
   };
   const openCardMenu = (sceneId: string, pointer?: MenuPointer) => {
     const card = cards.current.get(sceneId) ?? null;
-    openMenu(`scene:${sceneId}`, (c) => sceneMenu(c, sceneId, hands), card, card, 'page', pointer);
+    openMenu(`scene:${sceneId}`, (c) => sceneMenu(c, sceneId, hands), card, card, pointer);
   };
   const openChapterMenu = (chapterId: string, pointer?: MenuPointer) => {
     const head = heads.current.get(chapterId) ?? null;
     // On a chapter's name, no key of the list but the menu's own acts.
     const bare = { ...hands, keys: HEAD_KEYS };
-    openMenu(
-      `chapter:${chapterId}`,
-      (c) => chapterMenu(c, chapterId, bare),
-      head,
-      head,
-      'page',
-      pointer,
-    );
+    openMenu(`chapter:${chapterId}`, (c) => chapterMenu(c, chapterId, bare), head, head, pointer);
   };
   // The menu reads the documents of the strip's scene as they are when it shows.
   const stripDocs = useRef(history);
@@ -257,7 +252,6 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
           }),
         chip,
         line,
-        'tool',
         pointer,
       );
     else if (selected.scene.variants.some((v) => v.id === id))
@@ -272,7 +266,6 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
           ),
         chip,
         line,
-        'tool',
         pointer,
       );
   };

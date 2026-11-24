@@ -382,6 +382,8 @@
   display: none;
   flex: none;
   gap: 4px;
+  /* Never makes its line taller: nothing moves under the pointer. */
+  margin: -4px 0;
 }
 
 .ch-novel-version-actions .ch-btn {
