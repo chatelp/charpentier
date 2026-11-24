@@ -48,7 +48,7 @@ export async function answer(text: string) {
  * same menu, and Échap gives `line` the focus back.
  */
 export async function opensThreeWays(options: {
-  readonly button: string;
+  readonly button: string | (() => HTMLElement);
   readonly head: string;
   /** Where the right click lands. */
   readonly target: () => HTMLElement;
@@ -65,7 +65,7 @@ export async function opensThreeWays(options: {
     await noMenu();
     await waitFor(() => expect(document.activeElement).toBe(line()));
   };
-  const button = more(options.button);
+  const button = typeof options.button === 'string' ? more(options.button) : options.button();
   expect(button.getAttribute('aria-haspopup')).toBe('menu');
   expect(button.title).toBe(options.noKey ? 'Actions' : `Actions (${key('m')})`);
   await userEvent.click(button);

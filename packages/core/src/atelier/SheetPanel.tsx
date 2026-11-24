@@ -93,6 +93,8 @@ export function SheetPanel({ ctx, target, active, onOpenInAtelier, onClose }: Sh
           data={data}
           target={target}
           title={title || t(`atelier.untitled.${target.module as 'characters'}`)}
+          surface="tool"
+          onLeft={onClose}
           sceneNumber={(id) => numbers.get(id)}
           onShowPassage={(sceneId) => {
             ctx.openScene(sceneId);

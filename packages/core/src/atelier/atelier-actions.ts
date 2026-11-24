@@ -29,13 +29,13 @@ const titleFieldOf = (module: EntityModule) => {
 export function keepSheetOf(root: Y.Doc, ref: FieldRef): void {
   if (!('entityId' in ref)) return;
   const entity = listEntities(root, ref.module).find((e) => e.id === ref.entityId);
-  if (entity?.status !== 'proposed') return;
-  validateEntity(root, ref.module, ref.entityId);
-  const titleRef: FieldRef = {
-    module: ref.module,
-    entityId: ref.entityId,
-    field: titleFieldOf(ref.module),
-  };
+  if (entity?.status === 'proposed') validateSheet(root, ref.module, ref.entityId);
+}
+
+/** Takes a proposed sheet, with its name; its other fields wait for the author, one by one. */
+export function validateSheet(root: Y.Doc, module: EntityModule, entityId: string): void {
+  validateEntity(root, module, entityId);
+  const titleRef: FieldRef = { module, entityId, field: titleFieldOf(module) };
   if (readFieldRef(root, titleRef).status === 'proposed') acceptProposal(root, titleRef);
 }
 

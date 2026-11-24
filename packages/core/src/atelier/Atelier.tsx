@@ -1,18 +1,21 @@
 import { useHostWords } from '../app/host-words';
 import {
-  acceptProposal,
   knownByField,
-  readFieldRef,
-  reconsiderEntity,
-  rejectEntity,
-  validateEntity,
   type EntityInfo,
   type EntityModule,
   type FieldState,
   type OutlineChapter,
 } from '@charpentier/schema';
 import { firstEvidenceScene } from './atelier-data';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { filterByQuery } from '../commands/registry';
 import { useDocSnapshot } from '../hooks/use-doc-snapshot';
@@ -32,9 +35,17 @@ import {
 import { TrashFoot } from '../trash/TrashFoot';
 import { moduleTrash } from '../trash/module-trash';
 import { createEntityPrompt, trashEntityAndNotify } from './atelier-actions';
+import {
+  ENTRY_KEYS,
+  reconsiderSheet,
+  rejectProposedSheet,
+  sheetMenu,
+  validateProposedSheet,
+} from './sheet-menu';
+import { isMenuKey, MENU_KEY, menuAnchor, menuGesture, type MenuPointer } from '../menu/gestures';
+import { MoreButton } from '../menu/MoreButton';
 import { CommandZone, ModeSwitch } from '../workspace/EntryPoints';
 import { NovelButton } from '../workspace/NovelTitle';
-import { playSound } from '../sound/sounds';
 import { Medallion, Monogram, type PictogramName } from '../icons/Pictogram';
 import { FieldRow } from './FieldRow';
 import { Interview } from './Interview';
@@ -91,12 +102,13 @@ const asText = (v: unknown) => (typeof v === 'string' ? v : '');
 
 const FOCUSABLE = '[data-atl-focus]';
 
-function focusWithin(ref: RefObject<HTMLElement | null>, selector = FOCUSABLE) {
+function focusWithin(ref: RefObject<HTMLElement | null>, selector = FOCUSABLE): boolean {
   const container = ref.current;
   const target =
     container?.querySelector<HTMLElement>(`${selector}[aria-selected="true"]`) ??
     container?.querySelector<HTMLElement>(selector);
   target?.focus();
+  return !!target;
 }
 
 /** Moves the focus to the previous or next element matching `selector` in `container`. */
@@ -179,6 +191,39 @@ export function Atelier({
 
   const select = (entry: Entry | undefined) => entry && onLocation({ rail, target: entry.target });
 
+  // ─── The menu of a sheet's line (docs/DESIGN.md §4.7) ───────────────────
+  /** The entry leaves the list: the next one, else the one before, has the focus. */
+  const leave = (entry: Entry) => {
+    const index = shown.findIndex((e) => e.key === entry.key);
+    select(shown[index + 1] ?? shown[index - 1]);
+    setTimeout(() => {
+      if (!focusWithin(listRef)) focusWithin(railRef);
+    });
+  };
+  const openSheet = () =>
+    sheetRef.current?.querySelector<HTMLElement>('[data-field-value]')?.focus();
+  const openEntryMenu = (entry: Entry, pointer?: MenuPointer) => {
+    const line =
+      listRef.current?.querySelector<HTMLElement>(`[data-entry-key="${CSS.escape(entry.key)}"]`) ??
+      null;
+    const anchor = menuAnchor(line, pointer);
+    if (!anchor) return;
+    // The list's keys act on the entry that has the light: that is this one, menu closed too.
+    select(entry);
+    ctx.openMenu({
+      id: `entry:${entry.key}`,
+      anchor,
+      surface: 'tool',
+      line,
+      build: (c) =>
+        sheetMenu(c, entry.target, entry.title, {
+          open: openSheet,
+          left: () => leave(entry),
+          keys: ENTRY_KEYS,
+        }),
+    });
+  };
+
   // Focus: on the list (or the sheet when there is none) when asked.
   useEffect(() => {
     if (!active) return;
@@ -248,7 +293,10 @@ export function Atelier({
     const key = event.key;
     const entity = selected?.target.entityId;
     const module = selected?.target.module as EntityModule;
-    if (key === 'ArrowDown' || key === 'ArrowUp') {
+    if (isMenuKey(event) && selected) {
+      event.preventDefault();
+      openEntryMenu(selected);
+    } else if (key === 'ArrowDown' || key === 'ArrowUp') {
       event.preventDefault();
       // From the last entry, down to the trash at the foot (DESIGN §4.7).
       const foot =
@@ -262,7 +310,7 @@ export function Atelier({
       setTimeout(() => focusWithin(listRef));
     } else if (key === 'Enter' || key === 'ArrowRight') {
       event.preventDefault();
-      sheetRef.current?.querySelector<HTMLElement>('[data-field-value]')?.focus();
+      openSheet();
     } else if (key === 'ArrowLeft') {
       event.preventDefault();
       focusWithin(railRef);
@@ -271,26 +319,17 @@ export function Atelier({
       listRef.current?.querySelector<HTMLInputElement>('input')?.focus();
     } else if ((key === 'Delete' || key === 'Backspace') && entity) {
       event.preventDefault();
-      const next = shown[index + 1] ?? shown[index - 1];
       trashEntityAndNotify(ctx, module, entity, selected.title);
-      select(next);
+      leave(selected);
     } else if (event.shiftKey) {
       return;
     } else if (key.toLowerCase() === 'v' && entity && selected.proposed) {
       event.preventDefault();
-      playSound('click');
-      validateEntity(ctx.root, module, entity);
-      // Taken with its name; its other fields wait for the author, one by one.
-      const def = moduleDefs[module];
-      if (def.kind === 'entity') {
-        const titleRef = { module, entityId: entity, field: def.titleField } as const;
-        if (readFieldRef(ctx.root, titleRef).status === 'proposed')
-          acceptProposal(ctx.root, titleRef);
-      }
+      validateProposedSheet(ctx, module, entity);
     } else if (key.toLowerCase() === 'x' && entity && selected.proposed) {
       event.preventDefault();
-      playSound('toc');
-      rejectEntity(ctx.root, module, entity);
+      rejectProposedSheet(ctx, module, entity);
+      leave(selected);
     }
   };
 
@@ -433,12 +472,12 @@ export function Atelier({
                 entry={entry}
                 showGroup={entry.group !== undefined && entry.group !== shown[i - 1]?.group}
                 selected={entry.key === selected?.key}
+                menuOpen={ctx.menuOf === `entry:${entry.key}`}
+                onMenu={(pointer) => openEntryMenu(entry, pointer)}
                 onSelect={() => select(entry)}
                 onReconsider={() => {
                   const { module: m, entityId } = entry.target;
-                  if (!entityId) return;
-                  playSound('click');
-                  reconsiderEntity(ctx.root, m as EntityModule, entityId);
+                  if (entityId) reconsiderSheet(ctx, m as EntityModule, entityId);
                 }}
               />
             ))}
@@ -518,6 +557,8 @@ export function Atelier({
             data={data}
             target={selected.target}
             title={selected.title}
+            surface="page"
+            onLeft={() => leave(selected)}
             sceneNumber={(id) => numbers.get(id)}
             onShowPassage={(sceneId) => {
               ctx.openScene(sceneId);
@@ -534,17 +575,24 @@ function EntryItem({
   entry,
   showGroup,
   selected,
+  menuOpen,
+  onMenu,
   onSelect,
   onReconsider,
 }: {
   readonly entry: Entry;
   readonly showGroup: boolean;
   readonly selected: boolean;
+  readonly menuOpen: boolean;
+  /** Its « ⋯ », or the right click on its line (at the pointer). */
+  readonly onMenu: (pointer?: MenuPointer) => void;
   readonly onSelect: () => void;
   /** « Reprendre » a rejected entry: a proposal again. */
   readonly onReconsider: () => void;
 }) {
   const { t } = useTranslation();
+  const host = useHostWords();
+  const nameId = useId();
   return (
     <>
       {showGroup && (
@@ -555,8 +603,12 @@ function EntryItem({
       <li
         role="option"
         aria-selected={selected}
+        // Its words, without the « ⋯ » and the buttons of its line.
+        aria-labelledby={nameId}
         tabIndex={selected ? 0 : -1}
         data-atl-focus=""
+        data-entry-key={entry.key}
+        onContextMenu={(event) => menuGesture(event, onMenu)}
         className={`ch-atl-entry${entry.proposed ? ' is-proposed' : ''}${entry.rejected ? ' is-rejected' : ''}${entry.plain ? ' is-plain' : ''}`}
         onClick={onSelect}
       >
@@ -567,7 +619,7 @@ function EntryItem({
             state={selected ? 'active' : entry.proposed ? 'proposed' : 'rest'}
           />
         )}
-        <span className="ch-atl-entry-text">
+        <span id={nameId} className="ch-atl-entry-text">
           <span className="ch-atl-entry-title">{entry.title}</span>
           {entry.subtitle && <span className="ch-atl-sub">{entry.subtitle}</span>}
         </span>
@@ -584,6 +636,12 @@ function EntryItem({
             {t('atelier.reconsider')}
           </button>
         )}
+        <MoreButton
+          label={t('thingMenu.actionsOf.sheet', { name: entry.title })}
+          shortcut={host.key(MENU_KEY)}
+          open={menuOpen}
+          onOpen={() => onMenu()}
+        />
       </li>
     </>
   );
@@ -729,6 +787,8 @@ export function Sheet({
   data,
   target,
   title,
+  surface,
+  onLeft,
   sceneNumber,
   onShowPassage,
 }: {
@@ -736,6 +796,10 @@ export function Sheet({
   readonly data: AtelierData;
   readonly target: SheetTarget;
   readonly title: string;
+  /** The material its menu takes: the page in the Atelier, slate beside the text. */
+  readonly surface: 'tool' | 'page';
+  /** Trashed or rejected from its menu: it leaves. */
+  readonly onLeft: () => void;
   readonly sceneNumber: (sceneId: string) => string | undefined;
   readonly onShowPassage: (sceneId: string) => void;
 }) {
@@ -819,9 +883,30 @@ export function Sheet({
             .join(' · ')
         : t(`atelier.lead.${target.module}`);
 
+  // The sheet's menu, at its head (docs/DESIGN.md §4.7): a sheet, not « Le projet ».
+  const head = useRef<HTMLDivElement>(null);
+  const menuId = `sheet:${target.module}:${target.entityId ?? ''}`;
+  const openMenu = (pointer?: MenuPointer) => {
+    const line = head.current?.querySelector<HTMLElement>('.ch-more') ?? null;
+    const anchor = menuAnchor(head.current, pointer);
+    if (!anchor || !line) return;
+    ctx.openMenu({
+      id: menuId,
+      anchor,
+      surface,
+      line,
+      build: (c) => sheetMenu(c, target, title, { left: onLeft }),
+    });
+  };
+  const hasMenu = target.entityId !== undefined;
+
   return (
     <article className="ch-sheet-body" aria-label={title}>
-      <div className="ch-sheet-head">
+      <div
+        ref={head}
+        className="ch-sheet-head"
+        onContextMenu={hasMenu ? (event) => menuGesture(event, openMenu) : undefined}
+      >
         {target.module === 'style' ? (
           <Medallion name="diapason" size={46} mentor={styleProposed} />
         ) : (
@@ -832,6 +917,14 @@ export function Sheet({
         >
           {title}
         </h2>
+        {hasMenu && (
+          <MoreButton
+            label={t('thingMenu.actionsOf.sheet', { name: title })}
+            tabStop
+            open={ctx.menuOf === menuId}
+            onOpen={() => openMenu()}
+          />
+        )}
       </div>
       <p className="ch-sheet-lead">{target.module === 'style' ? styleLead : lead}</p>
       <p className="ch-legend">

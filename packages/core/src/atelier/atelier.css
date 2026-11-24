@@ -482,7 +482,7 @@
   text-decoration: line-through;
 }
 
-.ch-atl-entry.is-rejected .ch-btn {
+.ch-atl-entry.is-rejected :is(.ch-btn, .ch-more) {
   text-decoration: none;
 }
 
@@ -515,6 +515,7 @@
 }
 
 .ch-atl-entry-text {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -528,6 +529,20 @@
 
 .ch-sheet-head .ch-sheet-title {
   min-width: 0;
+}
+
+/* The sheet's « ⋯ » at the right end of its name (docs/DESIGN.md §4.7). */
+.ch-sheet-head .ch-more {
+  margin: 0 0 0 -8px;
+}
+
+.ch-sheet-head .ch-more:focus-visible {
+  box-shadow: var(--ch-raise-s);
+  color: var(--ch-ink);
+}
+
+.ch-sheet-head .ch-more[aria-expanded='true'] {
+  box-shadow: var(--ch-lit);
 }
 
 .ch-section h3.ch-engraved {
