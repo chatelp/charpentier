@@ -42,7 +42,13 @@ describe('writing surface', () => {
   it('shows the scene’s chapter and title, and counts its words', async () => {
     await startApp();
     const header = screen.getByRole('banner');
-    expect(header.textContent).toBe('I · Chapitre 1—1 · Scène 1');
+    // The crumbs; the scene's « ⋯ » at the end (DESIGN 1.39).
+    expect(
+      [...header.querySelectorAll('.ch-crumb, .ch-crumb-sep')].map((c) => c.textContent).join(''),
+    ).toBe('I · Chapitre 1—1 · Scène 1');
+    expect(header.querySelector('.ch-more')?.getAttribute('aria-label')).toBe(
+      'Texte et actions de la scène Scène 1',
+    );
     expect(screen.getByText('0 mot')).toBeTruthy();
     await userEvent.keyboard('Il pleuvait sur Nantes{Enter}— Encore ?');
     await waitFor(() => expect(screen.getByText('5 mots')).toBeTruthy());

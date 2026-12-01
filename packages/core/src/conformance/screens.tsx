@@ -117,6 +117,40 @@ export const SCREENS: Readonly<Record<string, () => Promise<unknown>>> = {
     await userEvent.click(screen.getByRole('button', { name: 'Actions de la scène La maison' }));
     await screen.findByRole('menu', { name: 'Scène · La maison' });
   },
+  'the menu of the text, a word selected': async () => {
+    await written();
+    const editor = screen.getByRole('textbox', { name: 'Texte de la scène' });
+    // The first word selected in the text (the locators of the test tool cannot name a line of
+    // this editor), then a right click on it.
+    editor.focus();
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    const first = walker.nextNode();
+    if (!first?.textContent) throw new Error('no text');
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.setEnd(first, first.textContent.indexOf(' '));
+    document.getSelection()?.removeAllRanges();
+    document.getSelection()?.addRange(range);
+    await waitFor(() => expect(document.getSelection()?.toString()).toBe(range.toString()));
+    const box = range.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    document.elementFromPoint(x, y)?.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+    await screen.findByRole('menu', { name: /^Texte · / });
+  },
+  'the menu of the scene, from its header': async () => {
+    await written();
+    await userEvent.click(screen.getByRole('button', { name: /^Texte et actions de la scène / }));
+    await screen.findByRole('menu', { name: /^Scène · / });
+  },
   'the status line after a trash': async () => {
     await written();
     await userEvent.keyboard(chord('j'));

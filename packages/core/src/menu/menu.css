@@ -175,3 +175,14 @@
     display: none;
   }
 }
+
+/* A format that holds at the selection (DESIGN 1.39): its check, in the author's ink. */
+.ch-menu-check {
+  margin-right: 6px;
+  color: var(--ch-author);
+}
+
+/* The words of the book (a correction's suggestion): in its font (DESIGN 1.39). */
+.ch-menu-item.is-book .ch-menu-label {
+  font: 14px var(--ch-font-text);
+}

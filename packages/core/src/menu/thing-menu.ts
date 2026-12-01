@@ -59,6 +59,15 @@ export interface MenuEntry {
   readonly countdown?: string | undefined;
   /** Lit: the entry waits for its second press (« Confirmer : … »). */
   readonly lit?: boolean | undefined;
+  /**
+   * Another thing's menu, opened in the sheet's place, « ‹ Retour » at its head (« Scène… » in
+   * the menu of the text, DESIGN 1.39).
+   */
+  readonly submenu?: ThingMenu | undefined;
+  /** Words of the book (a correction's suggestion): in its font, Literata (DESIGN 1.39). */
+  readonly bookWords?: boolean | undefined;
+  /** A format that holds at the selection: a ✓ before the label, choosing it takes it away. */
+  readonly checked?: boolean | undefined;
   /** Replaces the sheet's content, « ‹ Retour » at its head: no cascading submenu. */
   readonly choices?: readonly MenuChoice[] | undefined;
   /** Said in the sheet when the filter leaves none of the choices (« Aucun chapitre de ce nom. »). */

@@ -19,7 +19,8 @@ const GAP = 4;
 /** A list of choices longer than this filters as the author types (docs/DESIGN.md §4.7). */
 const FILTER_FROM = 7;
 
-const ENABLED_ITEMS = '[role="menuitem"]:not([aria-disabled="true"])';
+const ENABLED_ITEMS =
+  ':is([role="menuitem"], [role="menuitemcheckbox"]):not([aria-disabled="true"])';
 
 /**
  * The menu the workspace holds open, as long as its thing is there: it closes by itself when
@@ -75,7 +76,13 @@ export function ThingMenuSheet({
   // The entry to light when the list of choices gives the content back.
   const backTo = useRef<string | null>(null);
 
-  const entries = menu.groups.flatMap((g) => g.entries);
+  // An entry that opens another thing's menu in the sheet's place (« Scène… »).
+  const [subId, setSubId] = useState<string | null>(null);
+  const sub = menu.groups
+    .flatMap((g) => g.entries)
+    .find((e) => e.id === subId && e.submenu && !isInert(e));
+  const shown = sub?.submenu ?? menu;
+  const entries = shown.groups.flatMap((g) => g.entries);
   const parent = entries.find((e) => e.id === openId && e.choices && !isInert(e));
   const filterable = (parent?.choices?.length ?? 0) > FILTER_FROM;
   const choices =
@@ -171,15 +178,23 @@ export function ThingMenuSheet({
 
   const activate = (entry: MenuEntry) => {
     if (isInert(entry)) return;
-    if (entry.choices) {
+    if (entry.submenu) {
+      setOpenId(null);
+      setSubId(entry.id);
+    } else if (entry.choices) {
       setQuery('');
       setOpenId(entry.id);
     } else if (entry.keepOpen) entry.run?.();
     else if (entry.run) choose(entry.run);
   };
   const back = () => {
-    backTo.current = openId;
-    setOpenId(null);
+    if (openId !== null) {
+      backTo.current = openId;
+      setOpenId(null);
+    } else {
+      backTo.current = subId;
+      setSubId(null);
+    }
   };
 
   const move = (step: 1 | -1 | 'first' | 'last') => {
@@ -211,7 +226,7 @@ export function ThingMenuSheet({
     if (plain && key === 'Escape') return (handled(), leave());
     // Tab leaves a menu: it closes, the line has the focus again.
     if (key === 'Tab') return (handled(), leave());
-    const shown = entries.find(
+    const keyed = entries.find(
       (e) =>
         !isInert(e) &&
         e.keys?.some(
@@ -220,7 +235,7 @@ export function ThingMenuSheet({
             (chord.key !== 'Enter' || chord.shift) && matchesCharacter(chord, event.nativeEvent),
         ),
     );
-    const direct = !parent && shown;
+    const direct = !parent && keyed;
     if (!direct && plain && (key === 'Enter' || (key === ' ' && !(parent && query)))) {
       handled();
       const focused = document.activeElement;
@@ -234,6 +249,8 @@ export function ThingMenuSheet({
       if (key.length === 1) return (handled(), setQuery(query + key));
       return;
     }
+    // In another thing's menu, ← gives the first one back.
+    if (sub && plain && key === 'ArrowLeft') return (handled(), back());
     // The key shown acts directly.
     if (direct) {
       handled();
@@ -241,7 +258,21 @@ export function ThingMenuSheet({
     }
   };
 
-  const head = t('thingMenu.head', menu.head);
+  const head = t('thingMenu.head', shown.head);
+  const backButton = (
+    <button
+      type="button"
+      role="menuitem"
+      tabIndex={-1}
+      className="ch-menu-item ch-menu-back"
+      aria-keyshortcuts="ArrowLeft"
+      onClick={back}
+      onMouseMove={(event) => event.currentTarget.focus()}
+    >
+      <span className="ch-menu-label">{t('thingMenu.back')}</span>
+      <kbd aria-hidden="true">{host.key('ArrowLeft')}</kbd>
+    </button>
+  );
   return (
     <div
       ref={sheet}
@@ -255,18 +286,7 @@ export function ThingMenuSheet({
     >
       {parent && choices ? (
         <>
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            className="ch-menu-item ch-menu-back"
-            aria-keyshortcuts="ArrowLeft"
-            onClick={back}
-            onMouseMove={(event) => event.currentTarget.focus()}
-          >
-            <span className="ch-menu-label">{t('thingMenu.back')}</span>
-            <kbd aria-hidden="true">{host.key('ArrowLeft')}</kbd>
-          </button>
+          {backButton}
           <div className="ch-menu-group" role="group" aria-label={parent.label}>
             {filterable && query && (
               <p className="ch-menu-filter" aria-live="polite">
@@ -294,10 +314,11 @@ export function ThingMenuSheet({
         </>
       ) : (
         <>
+          {sub && backButton}
           <p className="ch-menu-head ch-label" aria-hidden="true">
             {head}
           </p>
-          {menu.groups.map((group) => (
+          {shown.groups.map((group) => (
             <div
               key={group.id}
               className="ch-menu-group"
@@ -316,13 +337,14 @@ export function ThingMenuSheet({
                   <button
                     key={entry.id}
                     type="button"
-                    role="menuitem"
+                    role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
                     tabIndex={-1}
                     data-entry={entry.id}
                     data-command={inert ? undefined : entry.command}
-                    className={`ch-menu-item${entry.lit ? ' is-lit' : ''}`}
+                    className={`ch-menu-item${entry.lit ? ' is-lit' : ''}${entry.bookWords ? ' is-book' : ''}`}
                     aria-disabled={inert || undefined}
-                    aria-haspopup={!inert && entry.choices ? 'menu' : undefined}
+                    aria-haspopup={!inert && (entry.choices || entry.submenu) ? 'menu' : undefined}
+                    aria-checked={entry.checked}
                     aria-keyshortcuts={
                       !inert && entry.shortcut && shown ? ariaKeyShortcut(shown) : undefined
                     }
@@ -330,7 +352,14 @@ export function ThingMenuSheet({
                     onClick={() => activate(entry)}
                     onMouseMove={inert ? undefined : (event) => event.currentTarget.focus()}
                   >
-                    <span className="ch-menu-label">{entry.label}</span>
+                    <span className="ch-menu-label">
+                      {entry.checked && (
+                        <span className="ch-menu-check" aria-hidden="true">
+                          ✓
+                        </span>
+                      )}
+                      {entry.label}
+                    </span>
                     {!inert && entry.shortcut && <kbd aria-hidden="true">{entry.shortcut}</kbd>}
                     {entry.countdown && (
                       <span className="ch-menu-detail ch-menu-countdown">{entry.countdown}</span>

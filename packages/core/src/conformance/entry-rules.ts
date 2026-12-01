@@ -26,10 +26,6 @@ export const WITHOUT_BUTTON: Readonly<Record<string, string>> = {
  * d'abord »). This list only shrinks; the phase is done when it is empty and removed.
  */
 export const ENTRY_TO_MAKE: readonly string[] = [
-  // The « Texte » group of the scene's menu and the menu of the text (DESIGN 1.39), not built.
-  'toggleItalic',
-  'toggleBlockquote',
-  'insertSceneBreak',
   // Only in the Mac's menu bar (Aide), which does not count: a visible entry to draw.
   'replayTour',
   // The passage under the cursor: its remark, its correction, a name's sheet are clicked on the

@@ -31,7 +31,7 @@ import { CompagnonBlocked } from '../mentor/Blocked';
 import { useMediaQuery } from '../hooks/use-media-query';
 import { usePlatform } from '../app/platform-context';
 import { announceCommand } from '../commands/announce';
-import { matchesCharacter, parseKeybinding } from '../commands/keybinding';
+import { formatBinding, matchesCharacter, parseKeybinding } from '../commands/keybinding';
 import { Atelier, type AtelierLocation } from '../atelier/Atelier';
 import type { SheetTarget } from '../atelier/atelier-data';
 import { SheetPanel } from '../atelier/SheetPanel';
@@ -59,7 +59,10 @@ import { SceneEditor } from '../editor/SceneEditor';
 import { useDocSnapshot } from '../hooks/use-doc-snapshot';
 import { Navigator } from '../navigator/Navigator';
 import { ThingMenuHost } from '../menu/ThingMenuSheet';
-import { ariaKeyShortcut, type MenuRequest } from '../menu/thing-menu';
+import { ariaKeyShortcut, type MenuRequest, type ThingMenu } from '../menu/thing-menu';
+import { MoreButton } from '../menu/MoreButton';
+import { sceneMenu, type DrawerHands } from '../navigator/navigator-menus';
+import { correctionsAt, pasteFromClipboard, textGroup, textMenu } from '../editor/text-menu';
 import { CommandPalette } from '../palette/CommandPalette';
 import type { PaletteRequest, PaletteScope } from '../palette/palette-request';
 import { lastScenePref, type ProjectSession } from './default-scene';
@@ -89,6 +92,23 @@ import { useMentorDoc, workLocation } from '../work/WorkBlock';
 import { formatWhen } from '../work/work-format';
 
 let paletteSequence = 0;
+
+/**
+ * The scene's menu out of the drawer, from its header or the text: no line to give the focus to,
+ * and none of the drawer's own keys, which do nothing there.
+ */
+const HEADER_HANDS = (ctx: WorkspaceContext): DrawerHands => ({
+  focus: () => {},
+  open: (id) => ctx.openScene(id),
+  keys: {},
+});
+
+/** The scene's « ⋯ » in its header (DESIGN §4.1, 1.39): « Texte », then the scene's menu. */
+function headerMenu(ctx: WorkspaceContext, sceneId: string): ThingMenu | null {
+  const scene = sceneMenu(ctx, sceneId, HEADER_HANDS(ctx));
+  if (!scene || !ctx.editor || ctx.editor.isDestroyed) return scene;
+  return { ...scene, groups: [textGroup(ctx, ctx.editor), ...scene.groups] };
+}
 
 /** A line of the footer's state: a confirmation, or what went to the trash and its « Annuler ». */
 interface StatusLine {
@@ -1230,10 +1250,62 @@ export function ProjectWorkspace({
           }
           onOutline={() => setNavigatorOpen(true)}
           onVariants={() => void ctx.runCommand('switchVariant')}
+          more={
+            scene && (
+              <MoreButton
+                label={t('thingMenu.actionsOf.sceneText', { name: scene.title })}
+                open={menu?.id === `header:${scene.id}`}
+                tabStop
+                onOpen={(button) =>
+                  ctx.openMenu({
+                    id: `header:${scene.id}`,
+                    anchor: { kind: 'button', element: button },
+                    surface: 'page',
+                    line: editor?.view.dom ?? button,
+                    build: (c) => headerMenu(c, scene.id),
+                  })
+                }
+              />
+            )
+          }
         />
         <main
           className="ch-page"
           ref={page}
+          onContextMenu={(event) => {
+            // In the text, the app's menu, never the browser's nor Electron's (DESIGN 1.39).
+            if (!editor || editor.isDestroyed) return;
+            if (!editor.view.dom.contains(event.target as Node)) return;
+            event.preventDefault();
+            const at = { x: event.clientX, y: event.clientY };
+            const pos = editor.view.posAtCoords({ left: at.x, top: at.y })?.pos;
+            void (
+              pos === undefined ? Promise.resolve(undefined) : correctionsAt(ctx, editor, pos)
+            ).then((corrections) =>
+              ctx.openMenu({
+                id: 'text',
+                anchor: { kind: 'point', ...at },
+                surface: 'page',
+                line: editor.view.dom,
+                build: (c) =>
+                  c.editor && !c.editor.isDestroyed
+                    ? textMenu(c, c.editor, corrections, sceneMenu(c, c.sceneId, HEADER_HANDS(c)), {
+                        paste: () => {
+                          const host = c.editor;
+                          if (host)
+                            void pasteFromClipboard(host, () =>
+                              c.notify(
+                                c.t('thingMenu.pasteRefused', {
+                                  key: formatBinding('Mod-v', primaryModifier),
+                                }),
+                              ),
+                            );
+                        },
+                      })
+                    : null,
+              }),
+            );
+          }}
           onClick={(event) => {
             // A click on a known name (without selecting text) opens the sheet beside the text.
             const name = (event.target as HTMLElement).closest<HTMLElement>('.ch-who');

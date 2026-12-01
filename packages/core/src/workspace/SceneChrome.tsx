@@ -22,6 +22,7 @@ export function SceneHeader({
   version,
   onOutline,
   onVariants,
+  more,
 }: SceneChromeProps & {
   /**
    * Outside Principale (DESIGN 1.20): the version whose own variant the scene
@@ -30,6 +31,8 @@ export function SceneHeader({
   readonly version?: { readonly name: string; readonly common: boolean } | undefined;
   readonly onOutline: () => void;
   readonly onVariants: () => void;
+  /** The « ⋯ » of the scene, at the header's right end (DESIGN §4.1, 1.39). */
+  readonly more?: ReactNode;
 }) {
   const { t } = useTranslation();
   if (!scene) return null;
@@ -87,6 +90,7 @@ export function SceneHeader({
           </button>
         )
       )}
+      {more}
     </header>
   );
 }

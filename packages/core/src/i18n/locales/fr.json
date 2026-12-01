@@ -1448,6 +1448,7 @@
     "actions": "Actions",
     "actionsOf": {
       "scene": "Actions de la scène {{name}}",
+      "sceneText": "Texte et actions de la scène {{name}}",
       "chapter": "Actions du chapitre {{name}}",
       "variant": "Actions de la variante {{name}}",
       "manuscript": "Actions du manuscrit {{name}}",
@@ -1460,6 +1461,7 @@
     },
     "head": "{{kind}} · {{name}}",
     "kind": {
+      "text": "Texte",
       "scene": "Scène",
       "chapter": "Chapitre",
       "variant": "Variante",
@@ -1471,11 +1473,22 @@
       "signal": "Remarque",
       "project": "Projet"
     },
+    "text": "Texte",
+    "corrections": "Corrections",
+    "pasteRefused": "Le navigateur garde le presse-papiers pour lui : collez avec {{key}}.",
     "back": "‹ Retour",
     "noMatch": "Aucun choix de ce nom.",
     "noChapterNamed": "Aucun chapitre de ce nom.",
     "compagnon": "Le Compagnon",
     "entry": {
+      "italic": "Italique",
+      "quote": "Citation",
+      "separator": "Insérer un séparateur",
+      "cut": "Couper",
+      "copy": "Copier",
+      "paste": "Coller",
+      "sceneMenu": "Scène…",
+      "noSuggestion": "Aucune suggestion",
       "open": "Ouvrir",
       "rename": "Renommer…",
       "newSceneAfter": "Nouvelle scène après",
@@ -1510,6 +1523,8 @@
       "dismiss": "Ignorer"
     },
     "inert": {
+      "noSelection": "Rien n’est sélectionné.",
+      "noSuggestion": "Le correcteur ne connaît pas de mot proche.",
       "firstScene": "C’est déjà la première scène.",
       "lastScene": "C’est déjà la dernière scène.",
       "firstChapter": "C’est déjà le premier chapitre.",
