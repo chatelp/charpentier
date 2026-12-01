@@ -1,7 +1,9 @@
 import { addToDictionary, listEntities, setMentorLevel } from '@charpentier/schema';
 import { workName } from '../work/use-background-work';
+import type { Editor } from '@tiptap/core';
 import {
   applyCorrection,
+  correctIssueWith,
   issueAtCursor,
   placedIssues,
   type PlacedIssue,
@@ -23,6 +25,23 @@ const nameHere = (ctx: WorkspaceContext) =>
 const issueHere = (ctx: WorkspaceContext) =>
   ctx.editor && !ctx.editor.isDestroyed ? issueAtCursor(ctx.editor.state) : undefined;
 
+/** A word the project knows from now on: the scene checked again, and said (D-11). */
+export function addWordToDictionary(ctx: WorkspaceContext, editor: Editor, word: string): void {
+  addToDictionary(ctx.root, word);
+  editor.commands.refreshLanguageCheck();
+  ctx.notify(ctx.t('language.added', { word }));
+  editor.view.focus();
+}
+
+/** The suggestions for a misspelled word, at most `limit`. */
+export async function suggestionsFor(
+  ctx: WorkspaceContext,
+  word: string,
+  limit = Infinity,
+): Promise<readonly string[]> {
+  return ((await ctx.platform.spellcheck?.suggest(word, ctx.language)) ?? []).slice(0, limit);
+}
+
 async function fix(ctx: WorkspaceContext, issue: PlacedIssue) {
   const editor = ctx.editor;
   if (!editor) return;
@@ -31,7 +50,7 @@ async function fix(ctx: WorkspaceContext, issue: PlacedIssue) {
     return;
   }
   const word = issue.rule;
-  const suggestions = (await ctx.platform.spellcheck?.suggest(word, ctx.language)) ?? [];
+  const suggestions = await suggestionsFor(ctx, word);
   ctx.openPalette({
     kind: 'pick',
     placeholder: ctx.t('language.fixWord', { word }),
@@ -40,18 +59,8 @@ async function fix(ctx: WorkspaceContext, issue: PlacedIssue) {
       { id: 'dictionary', label: ctx.t('language.addToDictionary', { word }) },
     ],
     onPick: (id) => {
-      if (id === 'dictionary') {
-        addToDictionary(ctx.root, word);
-        editor.commands.refreshLanguageCheck();
-        ctx.notify(ctx.t('language.added', { word }));
-      } else {
-        // The text may have moved: find the issue again where it was.
-        const again = placedIssues(editor.state).find(
-          (i) => i.rule === word && i.pos.from === issue.pos.from,
-        );
-        if (again) applyCorrection(editor.view, again, id.slice('use:'.length));
-      }
-      editor.view.focus();
+      if (id === 'dictionary') addWordToDictionary(ctx, editor, word);
+      else correctIssueWith(editor.view, issue, id.slice('use:'.length));
     },
   });
 }

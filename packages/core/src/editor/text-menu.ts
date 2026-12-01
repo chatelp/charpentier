@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/core';
-import { addToDictionary } from '@charpentier/schema';
+import { addWordToDictionary, suggestionsFor } from '../commands/language-commands';
 import { formatBinding, parseKeybinding, type PrimaryModifier } from '../commands/keybinding';
 import {
   commandKey,
@@ -9,7 +9,7 @@ import {
   type ThingMenu,
 } from '../menu/thing-menu';
 import type { WorkspaceContext } from '../workspace/workspace-context';
-import { applyCorrection, placedIssues, type PlacedIssue } from './language-check';
+import { correctIssueWith, placedIssues, type PlacedIssue } from './language-check';
 
 /**
  * The text's formats (docs/DESIGN.md §4.1, 1.39): « Texte », in the menu of the scene's « ⋯ »
@@ -66,8 +66,7 @@ export async function correctionsAt(
   if (!issue) return undefined;
   if (issue.kind === 'typography')
     return { issue, suggestions: issue.replacement === undefined ? [] : [issue.replacement] };
-  const suggestions = (await ctx.platform.spellcheck?.suggest(issue.rule, ctx.language)) ?? [];
-  return { issue, suggestions: suggestions.slice(0, 5) };
+  return { issue, suggestions: await suggestionsFor(ctx, issue.rule, 5) };
 }
 
 /**
@@ -89,14 +88,7 @@ export function textMenu(
   const groups: MenuGroup[] = [];
   if (corrections) {
     const { issue } = corrections;
-    // The text may have moved meanwhile: the issue, found again where it was.
-    const correct = (by: string) => {
-      const again = placedIssues(editor.state).find(
-        (i) => i.rule === issue.rule && i.pos.from === issue.pos.from,
-      );
-      if (again) applyCorrection(editor.view, again, by);
-      editor.view.focus();
-    };
+    const correct = (by: string) => correctIssueWith(editor.view, issue, by);
     const entries: MenuEntry[] = corrections.suggestions.map((s, i) => ({
       id: `use:${i}`,
       label: s,
@@ -109,12 +101,7 @@ export function textMenu(
         id: 'dictionary',
         label: t('language.addToDictionary', { word: issue.rule }),
         ...NO_KEY,
-        run: () => {
-          addToDictionary(ctx.root, issue.rule);
-          editor.commands.refreshLanguageCheck();
-          ctx.notify(t('language.added', { word: issue.rule }));
-          editor.view.focus();
-        },
+        run: () => addWordToDictionary(ctx, editor, issue.rule),
       });
     if (entries.length === 0)
       entries.push({

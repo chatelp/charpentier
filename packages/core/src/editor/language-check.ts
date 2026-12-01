@@ -195,3 +195,16 @@ declare module '@tiptap/core' {
 export function applyCorrection(view: EditorView, issue: PlacedIssue, replacement: string): void {
   view.dispatch(view.state.tr.insertText(replacement, issue.pos.from, issue.pos.to));
 }
+
+/**
+ * The author's choice of a correction (docs/SPEC.md §8, D-11): the issue found again where it was
+ * (the text may have moved meanwhile), replaced, the text's focus back. From ⌥⏎ and from the
+ * menu of the text alike.
+ */
+export function correctIssueWith(view: EditorView, issue: PlacedIssue, by: string): void {
+  const again = placedIssues(view.state).find(
+    (i) => i.rule === issue.rule && i.pos.from === issue.pos.from,
+  );
+  if (again) applyCorrection(view, again, by);
+  view.focus();
+}
