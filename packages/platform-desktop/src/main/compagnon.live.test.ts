@@ -300,3 +300,56 @@ describe.skipIf(!live)('the Compagnon remembers across his modes (live, phase 6.
     expect(reply).toMatch(/grand-père/i);
   }, 300_000);
 });
+
+describe.skipIf(!live)('the wait follows the engine (live, DESIGN 1.34)', () => {
+  const llm = new AnthropicLlmService({
+    apiKey: () => process.env['ANTHROPIC_API_KEY'],
+    models: () => ({ deep: OPUS, fast: OPUS }),
+  });
+  const project = (id: string) => {
+    const root = new Y.Doc({ guid: `project:${id}` });
+    initProject(root, { id, title: 'La batelière', kind: 'novel' });
+    const mentorDoc = new Y.Doc();
+    addChatMessage(
+      mentorDoc,
+      { role: 'author', text: 'Que pourrait craindre une batelière de la Loire en 1890 ?' },
+      AUTHOR,
+    );
+    return { root, mentorDoc };
+  };
+
+  it('thinks, writes, then reviews, and the streamed answer is whole', async () => {
+    const { root, mentorDoc } = project('live-wait');
+    const phases: string[] = [];
+    await answerAuthor({ llm, root, mentorDoc, onPhase: (phase) => phases.push(phase) });
+    console.info('phases', phases);
+    expect(phases[0]).toBe('thinking');
+    expect(phases).toContain('writing');
+    expect(phases.at(-1)).toBe('reviewing');
+    const reply = chatMessages(mentorDoc).at(-1);
+    console.info('reply', reply?.text);
+    expect(reply?.role).toBe('compagnon');
+    expect(reply?.text.length).toBeGreaterThan(20);
+  }, 300_000);
+
+  it('stopped while writing, writes nothing', async () => {
+    const { root, mentorDoc } = project('live-stop');
+    const controller = new AbortController();
+    const phases: string[] = [];
+    const run = answerAuthor({
+      llm,
+      root,
+      mentorDoc,
+      signal: controller.signal,
+      onPhase: (phase) => {
+        phases.push(phase);
+        if (phase === 'writing') controller.abort();
+      },
+    });
+    await expect(run).rejects.toThrow();
+    console.info('phases', phases);
+    expect(phases).toContain('writing');
+    expect(chatMessages(mentorDoc).map((m) => m.role)).toEqual(['author']);
+    expect(listNotes(mentorDoc)).toEqual([]);
+  }, 300_000);
+});
