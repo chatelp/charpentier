@@ -210,40 +210,48 @@ export const variantCommands: readonly (Command<Ctx> & { readonly id: CommandId 
     scope: 'global',
     isEnabled: hasDocs,
     run: (ctx) =>
-      pickCheckpoint(ctx, ctx.t('palette.pickCheckpoint'), (checkpoint) => {
-        if (!ctx.sceneDocs) return;
-        restoreCheckpoint(ctx.sceneDocs.sceneDoc, ctx.sceneDocs.historyDoc, checkpoint.id);
-        ctx.notify(
-          ctx.t('status.checkpointRestored', {
-            date: formatCheckpointDate(ctx, checkpoint.createdAt),
-          }),
-        );
-      }),
+      pickCheckpoint(ctx, ctx.t('palette.pickCheckpoint'), (checkpoint) =>
+        restoreOpenSceneTo(ctx, checkpoint),
+      ),
   },
   {
     id: 'variantFromCheckpoint',
     scope: 'global',
     isEnabled: hasDocs,
     run: (ctx) =>
-      pickCheckpoint(ctx, ctx.t('palette.pickCheckpointForVariant'), (checkpoint) => {
-        const current = scene(ctx);
-        if (!current || !ctx.sceneDocs) return;
-        const name = formatCheckpointDate(ctx, checkpoint.createdAt);
-        createVariantFromCheckpoint(
-          ctx.root,
-          ctx.sceneDocs.sceneDoc,
-          ctx.sceneDocs.historyDoc,
-          current.id,
-          {
-            checkpointId: checkpoint.id,
-            name,
-            activate: true,
-          },
-        );
-        ctx.notify(ctx.t('status.variantCreated', { name }));
-      }),
+      pickCheckpoint(ctx, ctx.t('palette.pickCheckpointForVariant'), (checkpoint) =>
+        variantOfOpenSceneFrom(ctx, checkpoint),
+      ),
   },
 ];
+
+/** The open scene back to a restore point: a new transaction, the text before kept in its own point. */
+export function restoreOpenSceneTo(ctx: Ctx, checkpoint: CheckpointInfo): void {
+  if (!ctx.sceneDocs) return;
+  restoreCheckpoint(ctx.sceneDocs.sceneDoc, ctx.sceneDocs.historyDoc, checkpoint.id);
+  ctx.notify(
+    ctx.t('status.checkpointRestored', { date: formatCheckpointDate(ctx, checkpoint.createdAt) }),
+  );
+}
+
+/** A variant of the open scene from a restore point, read at once. */
+export function variantOfOpenSceneFrom(ctx: Ctx, checkpoint: CheckpointInfo): void {
+  const current = scene(ctx);
+  if (!current || !ctx.sceneDocs) return;
+  const name = formatCheckpointDate(ctx, checkpoint.createdAt);
+  createVariantFromCheckpoint(
+    ctx.root,
+    ctx.sceneDocs.sceneDoc,
+    ctx.sceneDocs.historyDoc,
+    current.id,
+    {
+      checkpointId: checkpoint.id,
+      name,
+      activate: true,
+    },
+  );
+  ctx.notify(ctx.t('status.variantCreated', { name }));
+}
 
 /** Trashed variants of the open scene, for the « restore from trash » list. */
 /**

@@ -233,7 +233,12 @@ export function Library({ currentProjectId, creating = false, onOpen, onClose }:
   };
 
   const newButtons = (
-    <button type="button" className="ch-btn is-author" onClick={() => startCreating('novel')}>
+    <button
+      type="button"
+      className="ch-btn is-author"
+      data-command="newProject"
+      onClick={() => startCreating('novel')}
+    >
       {t('library.newProject')} <kbd>{t('library.newProjectKey')}</kbd>
     </button>
   );
@@ -452,11 +457,21 @@ function LibraryFolder({ service }: { readonly service: LibraryFolderService }) 
     <span className="ch-library-folder">
       {t('library.folder', { folder: folder ?? '' })}
       {' · '}
-      <button type="button" className="ch-link" onClick={() => void service.choose()}>
+      <button
+        type="button"
+        className="ch-link"
+        data-command="chooseLibraryFolder"
+        onClick={() => void service.choose()}
+      >
         {t('library.chooseFolder')}
       </button>
       {' · '}
-      <button type="button" className="ch-link" onClick={() => void service.reveal()}>
+      <button
+        type="button"
+        className="ch-link"
+        data-command="revealLibraryFolder"
+        onClick={() => void service.reveal()}
+      >
         {t('library.revealFolder', { fileManager })}
       </button>
     </span>

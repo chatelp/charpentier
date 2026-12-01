@@ -386,6 +386,7 @@ export function MentorPanel(props: MentorPanelProps) {
               tabIndex={-1}
               aria-selected={props.tab === tab}
               className={props.tab === tab ? 'is-on' : undefined}
+              data-command={tab === 'conversation' ? 'talkToMentor' : undefined}
               onClick={() => props.onTab(tab)}
             >
               {t(`mentor.tabs.${tab}`)}
@@ -516,7 +517,12 @@ export function MentorPanel(props: MentorPanelProps) {
               <div className="ch-points-empty">
                 <p>{t('mentor.noPoints')}</p>
                 {props.onAnalyze && (
-                  <button type="button" className="ch-btn is-mentor" onClick={props.onAnalyze}>
+                  <button
+                    type="button"
+                    className="ch-btn is-mentor"
+                    data-command="analyzeScene"
+                    onClick={props.onAnalyze}
+                  >
                     {t('mentor.askOpinion')}
                     {props.analyzeShortcut && <kbd>{props.analyzeShortcut}</kbd>}
                   </button>

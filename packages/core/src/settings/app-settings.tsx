@@ -61,11 +61,14 @@ function Choice<T extends string | boolean>({
   value,
   options,
   label,
+  command,
   onChange,
 }: {
   readonly value: T;
   readonly options: readonly (readonly [T, string])[];
   readonly label: string;
+  /** The registry command its buttons do (`data-command`), if one does the same. */
+  readonly command?: string;
   readonly onChange: (value: T) => void;
 }) {
   return (
@@ -77,6 +80,7 @@ function Choice<T extends string | boolean>({
           role="radio"
           aria-checked={option === value}
           className={`ch-btn ch-display-choice${option === value ? ' is-on' : ''}`}
+          data-command={command}
           onClick={() => onChange(option)}
         >
           {text}
@@ -92,8 +96,11 @@ function Stepper({
   label,
   less,
   more,
+  commands,
   onStep,
 }: {
+  /** The registry commands of − and + (`data-command`). */
+  readonly commands?: readonly [string, string];
   readonly value: string;
   readonly label: string;
   readonly less: string;
@@ -102,13 +109,25 @@ function Stepper({
 }) {
   return (
     <span className="ch-aset-stepper" role="group" aria-label={label}>
-      <button type="button" className="ch-btn" aria-label={less} onClick={() => onStep(-1)}>
+      <button
+        type="button"
+        className="ch-btn"
+        aria-label={less}
+        data-command={commands?.[0]}
+        onClick={() => onStep(-1)}
+      >
         −
       </button>
       <span className="ch-aset-number" aria-live="polite">
         {value}
       </span>
-      <button type="button" className="ch-btn" aria-label={more} onClick={() => onStep(1)}>
+      <button
+        type="button"
+        className="ch-btn"
+        aria-label={more}
+        data-command={commands?.[1]}
+        onClick={() => onStep(1)}
+      >
         +
       </button>
     </span>
@@ -132,6 +151,7 @@ function Appearance({ ctx }: { readonly ctx: Ctx }) {
         <Line label={t('display.theme')} help={t('appSettings.appearance.themeHelp')}>
           <Choice<WritingPrefs['theme']>
             label={t('display.theme')}
+            command="cycleTheme"
             value={prefs.theme}
             options={[
               ['system', t('display.system')],
@@ -146,6 +166,7 @@ function Appearance({ ctx }: { readonly ctx: Ctx }) {
         <Line label={t('display.motion')} help={t('appSettings.appearance.motionHelp')}>
           <Choice
             label={t('display.motion')}
+            command="toggleReducedMotion"
             value={prefs.reducedMotion}
             options={yesNo(t)}
             onChange={(reducedMotion) => updatePrefs({ reducedMotion })}
@@ -169,6 +190,7 @@ function Appearance({ ctx }: { readonly ctx: Ctx }) {
             label={t('display.textSize')}
             value={t('appSettings.px', { value: prefs.textSize })}
             less={t('commands.decreaseTextSize')}
+            commands={['decreaseTextSize', 'increaseTextSize']}
             more={t('commands.increaseTextSize')}
             onStep={(d) => updatePrefs((p) => stepTextSize(p, d))}
           />
@@ -178,6 +200,7 @@ function Appearance({ ctx }: { readonly ctx: Ctx }) {
             label={t('display.column')}
             value={t('appSettings.rem', { value: prefs.measure })}
             less={t('commands.narrowColumn')}
+            commands={['narrowColumn', 'widenColumn']}
             more={t('commands.widenColumn')}
             onStep={(d) => updatePrefs((p) => stepMeasure(p, d))}
           />
@@ -198,6 +221,7 @@ function Writing({ ctx }: { readonly ctx: Ctx }) {
         <Line label={t('display.focus')} help={t('appSettings.writing.focusHelp')}>
           <Choice
             label={t('display.focus')}
+            command="toggleFocusMode"
             value={prefs.focusMode}
             options={yesNo(t)}
             onChange={(focusMode) => updatePrefs({ focusMode })}
@@ -209,6 +233,7 @@ function Writing({ ctx }: { readonly ctx: Ctx }) {
         >
           <Choice
             label={t('appSettings.writing.typewriter')}
+            command="toggleTypewriter"
             value={prefs.typewriter}
             options={yesNo(t)}
             onChange={(typewriter) => updatePrefs({ typewriter })}
@@ -222,6 +247,7 @@ function Writing({ ctx }: { readonly ctx: Ctx }) {
         >
           <Choice
             label={t('appSettings.writing.rejected')}
+            command="toggleRejected"
             value={prefs.showRejected}
             options={yesNo(t)}
             onChange={(showRejected) => updatePrefs({ showRejected })}
@@ -248,6 +274,7 @@ function Sounds({ ctx }: { readonly ctx: Ctx }) {
         {listen('click')}
         <Choice
           label={t('display.uiSounds')}
+          command="toggleUiSounds"
           value={prefs.uiSounds}
           options={yesNo(t)}
           onChange={(uiSounds) => updatePrefs({ uiSounds })}
@@ -257,6 +284,7 @@ function Sounds({ ctx }: { readonly ctx: Ctx }) {
         {listen('typing')}
         <Choice
           label={t('display.typingSounds')}
+          command="toggleTypingSounds"
           value={prefs.typingSounds}
           options={yesNo(t)}
           onChange={(typingSounds) => updatePrefs({ typingSounds })}
@@ -331,6 +359,7 @@ function Compagnon({ ctx }: { readonly ctx: Ctx }) {
                 <button
                   type="button"
                   className="ch-btn"
+                  data-command="unlockCompagnon"
                   onClick={() => void ctx.runCommand('unlockCompagnon')}
                 >
                   {t('appSettings.compagnon.unlock')}
@@ -339,6 +368,7 @@ function Compagnon({ ctx }: { readonly ctx: Ctx }) {
               <button
                 type="button"
                 className="ch-btn"
+                data-command="setApiKey"
                 onClick={() => void ctx.runCommand('setApiKey')}
               >
                 {t(hasKey ? 'appSettings.compagnon.change' : 'appSettings.compagnon.enter')}
@@ -370,6 +400,7 @@ function Compagnon({ ctx }: { readonly ctx: Ctx }) {
         <Line label={t('appSettings.compagnon.light')} help={t('appSettings.compagnon.lightHelp')}>
           <Choice
             label={t('appSettings.compagnon.light')}
+            command="toggleLightModel"
             value={model}
             options={[
               ['opus', t('appSettings.compagnon.opus')],
@@ -386,6 +417,7 @@ function Compagnon({ ctx }: { readonly ctx: Ctx }) {
         >
           <Choice
             label={t('appSettings.compagnon.interviewLabel')}
+            command="toggleInterviewMode"
             value={ctx.prefs.interviewGuided}
             options={[
               [false, t('appSettings.compagnon.free')],
@@ -435,7 +467,12 @@ function Sync({ ctx }: { readonly ctx: Ctx }) {
     return (
       <Group title={t('appSettings.sync.account')}>
         <Line label={t('appSettings.sync.none')} help={t('appSettings.sync.noneHelp')}>
-          <button type="button" className="ch-btn" onClick={run('syncSignIn')}>
+          <button
+            type="button"
+            className="ch-btn"
+            data-command="syncSignIn"
+            onClick={run('syncSignIn')}
+          >
             {t('appSettings.sync.signIn')}
           </button>
         </Line>
@@ -453,19 +490,34 @@ function Sync({ ctx }: { readonly ctx: Ctx }) {
           sunk
         />
         <Line label={t('appSettings.sync.devices')} help={t('appSettings.sync.devicesHelp')}>
-          <button type="button" className="ch-btn" onClick={run('syncDevices')}>
+          <button
+            type="button"
+            className="ch-btn"
+            data-command="syncDevices"
+            onClick={run('syncDevices')}
+          >
             {t('appSettings.sync.see')}
           </button>
         </Line>
         <Line label={t('appSettings.sync.admin')} help={t('appSettings.sync.adminHelp')}>
-          <button type="button" className="ch-btn" onClick={run('adminPage')}>
+          <button
+            type="button"
+            className="ch-btn"
+            data-command="adminPage"
+            onClick={run('adminPage')}
+          >
             {t('appSettings.sync.open')}
           </button>
         </Line>
       </Group>
       <Group title={t('appSettings.sync.leave')}>
         <Line label={t('appSettings.sync.signOut')} help={t('appSettings.sync.signOutHelp')}>
-          <button type="button" className="ch-btn" onClick={run('syncSignOut')}>
+          <button
+            type="button"
+            className="ch-btn"
+            data-command="syncSignOut"
+            onClick={run('syncSignOut')}
+          >
             {t('appSettings.sync.signOut')}
           </button>
         </Line>
@@ -499,16 +551,31 @@ function Library({ ctx }: { readonly ctx: Ctx }) {
     <Group title={t(service ? 'appSettings.library.folder' : 'appSettings.library.novelsTitle')}>
       {service && (
         <Line label={folder ?? '…'} help={t('appSettings.library.folderHelp')} sunk>
-          <button type="button" className="ch-btn" onClick={() => void service.choose()}>
+          <button
+            type="button"
+            className="ch-btn"
+            data-command="chooseLibraryFolder"
+            onClick={() => void service.choose()}
+          >
             {t('appSettings.library.change')}
           </button>
-          <button type="button" className="ch-btn" onClick={() => void service.reveal()}>
+          <button
+            type="button"
+            className="ch-btn"
+            data-command="revealLibraryFolder"
+            onClick={() => void service.reveal()}
+          >
             {t('appSettings.library.reveal', { fileManager })}
           </button>
         </Line>
       )}
       <Line label={t('appSettings.library.all')} help={t('appSettings.library.allHelp')}>
-        <button type="button" className="ch-btn" onClick={() => ctx.openLibrary()}>
+        <button
+          type="button"
+          className="ch-btn"
+          data-command="openLibrary"
+          onClick={() => ctx.openLibrary()}
+        >
           {t('novel.all')}
           {ctx.shortcutLabel('openLibrary') && <kbd>{ctx.shortcutLabel('openLibrary')}</kbd>}
         </button>

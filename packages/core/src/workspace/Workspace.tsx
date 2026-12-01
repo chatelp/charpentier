@@ -331,6 +331,8 @@ export function ProjectWorkspace({
   const chapter = outline[chapterIndex];
   const sceneDocs = useSceneDocs(platform, projectId, sceneId, scene?.activeVariantId ?? '');
   const [status, setStatus] = useState<StatusLine | null>(null);
+  // The restore point whose preview the overview opens on, if asked.
+  const [overviewPreview, setOverviewPreview] = useState<string | null>(null);
   // The two presses of a big piece (DESIGN §4.7, rule 5): one thing armed at a time.
   const { presses, armed } = useTwoPresses();
   // The remarks of each background work, at the head of the points.
@@ -759,8 +761,9 @@ export function ProjectWorkspace({
       setNavigatorOpen(false);
       setNovel(novel && !mode ? null : { mode: mode ?? 'sheet' });
     },
-    openOverview: () => {
+    openOverview: (preview) => {
       setNavigatorOpen(false);
+      setOverviewPreview(preview ?? null);
       setView('overview');
     },
     toggleNavigator: () => {
@@ -1434,6 +1437,7 @@ export function ProjectWorkspace({
         <Overview
           ctx={ctx}
           active={palette === null && !navigatorOpen}
+          preview={overviewPreview}
           onOpen={(id) => {
             openScene(id);
             setView('write');

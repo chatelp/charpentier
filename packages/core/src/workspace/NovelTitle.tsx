@@ -458,6 +458,7 @@ export function NovelSheet({
               type="button"
               className="ch-btn ch-novel-rename-button"
               data-novel-row
+              data-command="renameProject"
               onClick={() => setRenaming(true)}
             >
               {t('novel.rename')}
@@ -703,6 +704,7 @@ export function NovelSheet({
           type="button"
           className="ch-btn ch-novel-all"
           data-novel-row
+          data-command="openLibrary"
           onClick={() => ctx.openLibrary()}
         >
           {t('novel.all')}
@@ -712,6 +714,7 @@ export function NovelSheet({
           type="button"
           className="ch-btn"
           data-novel-row
+          data-command="newProject"
           onClick={() => ctx.openLibrary(true)}
         >
           {t('novel.new')}

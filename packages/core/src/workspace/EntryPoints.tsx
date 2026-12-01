@@ -29,6 +29,7 @@ export function ConsoleKey({
   mentor = false,
   band = false,
   projectId,
+  command,
   onToggle,
 }: {
   readonly picto: PictogramName;
@@ -44,6 +45,8 @@ export function ConsoleKey({
   readonly band?: boolean;
   /** The project open: the Compagnon's wait is for it. */
   readonly projectId: string;
+  /** The registry command it does (`data-command`). */
+  readonly command?: string;
   onToggle(): void;
 }) {
   // The Compagnon prepares an answer, his panel closed: his pastille breathes here,
@@ -57,6 +60,7 @@ export function ConsoleKey({
       aria-label={name}
       aria-pressed={pressed}
       data-tour={tour}
+      data-command={command}
       onClick={onToggle}
     >
       <span className="ch-console-name" aria-hidden="true">
@@ -116,6 +120,7 @@ export function Console({
         pressed={manuscript.open}
         tour={1}
         projectId={projectId}
+        command="toggleNavigator"
         onToggle={manuscript.toggle}
       />
       {commandZone}
@@ -128,6 +133,7 @@ export function Console({
         pressed={compagnon.open}
         tour={2}
         projectId={projectId}
+        command="toggleMentorPanel"
         mentor
         onToggle={compagnon.toggle}
       />
@@ -169,6 +175,7 @@ export function ModeSwitch({
         type="button"
         className={view === 'atelier' ? 'is-on' : ''}
         aria-pressed={view === 'atelier'}
+        data-command="toggleAtelier"
         onClick={onAtelier}
       >
         {t('entry.atelier')}
@@ -195,6 +202,7 @@ export function CommandZone({
       className={`ch-cmdzone ch-chrome${inline ? ' is-inline' : ''}`}
       title={withShortcut(t('entry.commandZoneTitle'), shortcut)}
       data-tour={inline ? undefined : 3}
+      data-command="openPalette"
       onClick={onOpen}
     >
       <span className="ch-cmdzone-prompt" aria-hidden="true">
@@ -209,8 +217,11 @@ export function CommandZone({
 function Choice<T extends string | boolean>({
   value,
   options,
+  command,
   onChange,
 }: {
+  /** The registry command its buttons do (`data-command`). */
+  readonly command: string;
   readonly value: T;
   readonly options: readonly (readonly [T, string])[];
   readonly onChange: (value: T) => void;
@@ -223,6 +234,7 @@ function Choice<T extends string | boolean>({
           type="button"
           className={`ch-btn ch-display-choice${option === value ? ' is-on' : ''}`}
           aria-pressed={option === value}
+          data-command={command}
           onClick={() => onChange(option)}
         >
           {label}
@@ -312,6 +324,7 @@ export function DisplaySheet({
           type="button"
           className="ch-btn"
           aria-label={t('commands.decreaseTextSize')}
+          data-command="decreaseTextSize"
           onClick={() => updatePrefs((p) => stepTextSize(p, -1))}
         >
           {t('display.less')}
@@ -320,6 +333,7 @@ export function DisplaySheet({
           type="button"
           className="ch-btn"
           aria-label={t('commands.increaseTextSize')}
+          data-command="increaseTextSize"
           onClick={() => updatePrefs((p) => stepTextSize(p, 1))}
         >
           {t('display.more')}
@@ -333,6 +347,7 @@ export function DisplaySheet({
           type="button"
           className="ch-btn"
           aria-label={t('commands.narrowColumn')}
+          data-command="narrowColumn"
           onClick={() => updatePrefs((p) => stepMeasure(p, -1))}
         >
           {t('display.narrower')}
@@ -341,6 +356,7 @@ export function DisplaySheet({
           type="button"
           className="ch-btn"
           aria-label={t('commands.widenColumn')}
+          data-command="widenColumn"
           onClick={() => updatePrefs((p) => stepMeasure(p, 1))}
         >
           {t('display.wider')}
@@ -349,6 +365,7 @@ export function DisplaySheet({
       <Row label={t('display.focus')} shortcut={shortcut('toggleFocusMode')}>
         <Choice
           value={prefs.focusMode}
+          command="toggleFocusMode"
           options={[
             [true, t('display.yes')],
             [false, t('display.no')],
@@ -359,6 +376,7 @@ export function DisplaySheet({
       <Row label={t('display.theme')} shortcut={shortcut('cycleTheme')}>
         <Choice
           value={prefs.theme}
+          command="cycleTheme"
           options={[
             ['system', t('display.system')],
             ['light', t('display.light')],
@@ -370,6 +388,7 @@ export function DisplaySheet({
       <Row label={t('display.motion')} shortcut={shortcut('toggleReducedMotion')}>
         <Choice
           value={prefs.reducedMotion}
+          command="toggleReducedMotion"
           options={[
             [true, t('display.yes')],
             [false, t('display.no')],
@@ -380,6 +399,7 @@ export function DisplaySheet({
       <Row label={t('display.uiSounds')}>
         <Choice
           value={prefs.uiSounds}
+          command="toggleUiSounds"
           options={[
             [true, t('display.yes')],
             [false, t('display.no')],
@@ -390,6 +410,7 @@ export function DisplaySheet({
       <Row label={t('display.typingSounds')}>
         <Choice
           value={prefs.typingSounds}
+          command="toggleTypingSounds"
           options={[
             [true, t('display.yes')],
             [false, t('display.no')],

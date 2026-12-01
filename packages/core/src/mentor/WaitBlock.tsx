@@ -90,6 +90,7 @@ export function WaitBlock({
     <button
       type="button"
       className={`ch-btn ch-wait-stop${long ? '' : ' is-quiet'}`}
+      data-command="stopAnswer"
       onClick={onStop}
     >
       {t('mentor.wait.stop')}

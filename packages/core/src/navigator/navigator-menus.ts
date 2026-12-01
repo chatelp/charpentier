@@ -35,6 +35,7 @@ import {
   type MenuKey,
   type SurfaceKeys,
   type ThingMenu,
+  standFor,
 } from '../menu/thing-menu';
 import { variantLetter } from '../workspace/SceneChrome';
 import { toRoman } from '../workspace/roman';
@@ -151,134 +152,149 @@ export function sceneMenu(ctx: Ctx, sceneId: string, hands: DrawerHands): ThingM
   const isOpen = sceneId === ctx.sceneId;
   const first = chapterIndex === 0 && index === 0;
   const last = chapterIndex === outline.length - 1 && index === chapter.scenes.length - 1;
-  return {
-    head: { kind: t('thingMenu.kind.scene'), name: scene.title },
-    groups: [
-      {
-        id: 'scene',
-        entries: [
-          entry('open', t('thingMenu.entry.open'), key.own('open'), {
-            run: () => hands.open(sceneId),
-          }),
-          entry('rename', t('thingMenu.entry.rename'), key.own('rename'), {
-            run: () => promptRenameScene(ctx, sceneId),
-          }),
-        ],
-      },
-      {
-        id: 'new',
-        entries: [
-          entry('newSceneAfter', t('thingMenu.entry.newSceneAfter'), key.own('newScene'), {
-            run: () => hands.focus(newSceneAfter(ctx, chapter.id, index + 1)),
-          }),
-          entry(
-            'newVariant',
-            t('thingMenu.entry.newVariantCopy'),
-            key.command('newVariant', isOpen),
-            {
-              command: 'newVariant',
-              run: () => ctx.runOnScene(sceneId, 'newVariant'),
-            },
-          ),
-          // Two variants or more: the list takes the sheet's place, as `V` asks in the drawer.
-          ...(scene.variants.length > 1
-            ? [
-                entry(
-                  'switchVariant',
-                  t('thingMenu.entry.switchVariant'),
-                  isOpen && ctx.shortcutChord('switchVariant')
-                    ? {
-                        shortcut: ctx.shortcutLabel('switchVariant'),
-                        keys: [...key.command('switchVariant').keys, ...key.own('variants').keys],
-                      }
-                    : key.own('variants'),
-                  {
-                    choices: scene.variants.map((v, i) => ({
-                      id: v.id,
-                      label: `${variantLetter(i)} · ${variantLabel(t, scene, v.id)}`,
-                      detail:
-                        v.id === scene.activeVariantId ? t('navigator.activeVariant') : undefined,
-                      run: () => {
-                        setActiveVariant(root, scene.id, v.id);
-                        ctx.openScene(scene.id);
-                      },
-                    })),
-                  },
-                ),
-              ]
-            : []),
-          entry(
-            'createCheckpoint',
-            t('thingMenu.entry.createCheckpoint'),
-            key.command('createCheckpoint', isOpen),
-            { command: 'createCheckpoint', run: () => ctx.runOnScene(sceneId, 'createCheckpoint') },
-          ),
-        ],
-      },
-      {
-        id: 'move',
-        entries: [
-          entry(
-            'moveUp',
-            t('thingMenu.entry.moveUp'),
-            key.own('moveUp'),
-            {
-              run: () => {
-                moveSceneStep(root, sceneId, -1);
-                hands.focus(sceneId);
+  return standFor(
+    {
+      head: { kind: t('thingMenu.kind.scene'), name: scene.title },
+      groups: [
+        {
+          id: 'scene',
+          entries: [
+            entry('open', t('thingMenu.entry.open'), key.own('open'), {
+              run: () => hands.open(sceneId),
+            }),
+            entry('rename', t('thingMenu.entry.rename'), key.own('rename'), {
+              run: () => promptRenameScene(ctx, sceneId),
+            }),
+          ],
+        },
+        {
+          id: 'new',
+          entries: [
+            entry('newSceneAfter', t('thingMenu.entry.newSceneAfter'), key.own('newScene'), {
+              run: () => hands.focus(newSceneAfter(ctx, chapter.id, index + 1)),
+            }),
+            entry(
+              'newVariant',
+              t('thingMenu.entry.newVariantCopy'),
+              key.command('newVariant', isOpen),
+              {
+                command: 'newVariant',
+                run: () => ctx.runOnScene(sceneId, 'newVariant'),
               },
-            },
-            first && t('thingMenu.inert.firstScene'),
-          ),
-          entry(
-            'moveDown',
-            t('thingMenu.entry.moveDown'),
-            key.own('moveDown'),
-            {
-              run: () => {
-                moveSceneStep(root, sceneId, 1);
-                hands.focus(sceneId);
+            ),
+            // Two variants or more: the list takes the sheet's place, as `V` asks in the drawer.
+            ...(scene.variants.length > 1
+              ? [
+                  entry(
+                    'switchVariant',
+                    t('thingMenu.entry.switchVariant'),
+                    isOpen && ctx.shortcutChord('switchVariant')
+                      ? {
+                          shortcut: ctx.shortcutLabel('switchVariant'),
+                          keys: [...key.command('switchVariant').keys, ...key.own('variants').keys],
+                        }
+                      : key.own('variants'),
+                    {
+                      choices: scene.variants.map((v, i) => ({
+                        id: v.id,
+                        label: `${variantLetter(i)} · ${variantLabel(t, scene, v.id)}`,
+                        detail:
+                          v.id === scene.activeVariantId ? t('navigator.activeVariant') : undefined,
+                        run: () => {
+                          setActiveVariant(root, scene.id, v.id);
+                          ctx.openScene(scene.id);
+                        },
+                      })),
+                    },
+                  ),
+                ]
+              : []),
+            entry(
+              'createCheckpoint',
+              t('thingMenu.entry.createCheckpoint'),
+              key.command('createCheckpoint', isOpen),
+              {
+                command: 'createCheckpoint',
+                run: () => ctx.runOnScene(sceneId, 'createCheckpoint'),
               },
-            },
-            last && t('thingMenu.inert.lastScene'),
-          ),
-          entry(
-            'moveToChapter',
-            t('thingMenu.entry.moveToChapter'),
-            NO_KEY,
-            {
-              empty: t('thingMenu.noChapterNamed'),
-              choices: outline
-                .map((c, i) => ({ c, i }))
-                .filter(({ c }) => c.id !== chapter.id)
-                .map(({ c, i }) => ({
-                  id: c.id,
-                  label: `${toRoman(i + 1)} · ${c.title}`,
-                  run: () => {
-                    // At the end of the chapter, as « Déplacer la scène vers le chapitre… » does.
-                    moveScene(root, sceneId, {
-                      chapterId: c.id,
-                      index: listScenes(root, c.id).length,
-                    });
-                    hands.focus(sceneId);
-                  },
-                })),
-            },
-            outline.length < 2 && t('thingMenu.inert.onlyChapter'),
-          ),
-        ],
-      },
-      {
-        id: 'trash',
-        entries: [
-          trashEntry(ctx, sceneId, sceneBigPiece(ctx, sceneId), hands, (from) => {
-            const next = (hands.neighbour ?? neighbourOf)(outline, sceneId);
-            askTrashScene(ctx, sceneId, from, () => hands.focus(next));
-          }),
-        ],
-      },
-    ],
-  };
+            ),
+          ],
+        },
+        {
+          id: 'move',
+          entries: [
+            entry(
+              'moveUp',
+              t('thingMenu.entry.moveUp'),
+              key.own('moveUp'),
+              {
+                run: () => {
+                  moveSceneStep(root, sceneId, -1);
+                  hands.focus(sceneId);
+                },
+              },
+              first && t('thingMenu.inert.firstScene'),
+            ),
+            entry(
+              'moveDown',
+              t('thingMenu.entry.moveDown'),
+              key.own('moveDown'),
+              {
+                run: () => {
+                  moveSceneStep(root, sceneId, 1);
+                  hands.focus(sceneId);
+                },
+              },
+              last && t('thingMenu.inert.lastScene'),
+            ),
+            entry(
+              'moveToChapter',
+              t('thingMenu.entry.moveToChapter'),
+              NO_KEY,
+              {
+                empty: t('thingMenu.noChapterNamed'),
+                choices: outline
+                  .map((c, i) => ({ c, i }))
+                  .filter(({ c }) => c.id !== chapter.id)
+                  .map(({ c, i }) => ({
+                    id: c.id,
+                    label: `${toRoman(i + 1)} · ${c.title}`,
+                    run: () => {
+                      // At the end of the chapter, as « Déplacer la scène vers le chapitre… » does.
+                      moveScene(root, sceneId, {
+                        chapterId: c.id,
+                        index: listScenes(root, c.id).length,
+                      });
+                      hands.focus(sceneId);
+                    },
+                  })),
+              },
+              outline.length < 2 && t('thingMenu.inert.onlyChapter'),
+            ),
+          ],
+        },
+        {
+          id: 'trash',
+          entries: [
+            trashEntry(ctx, sceneId, sceneBigPiece(ctx, sceneId), hands, (from) => {
+              const next = (hands.neighbour ?? neighbourOf)(outline, sceneId);
+              askTrashScene(ctx, sceneId, from, () => hands.focus(next));
+            }),
+          ],
+        },
+      ],
+    },
+    {
+      open: 'goToScene',
+      rename: 'renameScene',
+      newSceneAfter: 'newScene',
+      switchVariant: 'switchVariant',
+      moveUp: 'moveSceneUp',
+      moveDown: 'moveSceneDown',
+      moveToChapter: 'moveSceneToChapter',
+      trash: 'trashScene',
+    },
+  );
 }
 
 export function chapterMenu(ctx: Ctx, chapterId: string, hands: DrawerHands): ThingMenu | null {
@@ -288,101 +304,117 @@ export function chapterMenu(ctx: Ctx, chapterId: string, hands: DrawerHands): Th
   if (!chapter) return null;
   const key = keysOf(ctx, hands.keys);
   const away = compagnonAway(ctx);
-  return {
-    head: { kind: t('thingMenu.kind.chapter'), name: chapter.title },
-    groups: [
-      {
-        id: 'chapter',
-        entries: [
-          entry('rename', t('thingMenu.entry.rename'), key.own('rename'), {
-            run: () => promptRenameChapter(ctx, chapterId),
-          }),
-        ],
-      },
-      {
-        id: 'new',
-        entries: [
-          entry('newSceneInChapter', t('thingMenu.entry.newSceneInChapter'), key.own('newScene'), {
-            run: () => hands.focus(newSceneAfter(ctx, chapterId, chapter.scenes.length)),
-          }),
-          entry('newChapterAfter', t('thingMenu.entry.newChapterAfter'), key.own('newChapter'), {
-            run: () => hands.focus(newChapterAt(ctx, index + 1).sceneId),
-          }),
-        ],
-      },
-      {
-        id: 'move',
-        entries: [
-          entry(
-            'moveUp',
-            t('thingMenu.entry.moveUp'),
-            key.own('moveUp'),
-            {
-              run: () => {
-                moveChapterStep(root, chapterId, -1);
-                hands.focus(chapterId);
+  return standFor(
+    {
+      head: { kind: t('thingMenu.kind.chapter'), name: chapter.title },
+      groups: [
+        {
+          id: 'chapter',
+          entries: [
+            entry('rename', t('thingMenu.entry.rename'), key.own('rename'), {
+              run: () => promptRenameChapter(ctx, chapterId),
+            }),
+          ],
+        },
+        {
+          id: 'new',
+          entries: [
+            entry(
+              'newSceneInChapter',
+              t('thingMenu.entry.newSceneInChapter'),
+              key.own('newScene'),
+              {
+                run: () => hands.focus(newSceneAfter(ctx, chapterId, chapter.scenes.length)),
               },
-            },
-            index === 0 && t('thingMenu.inert.firstChapter'),
-          ),
-          entry(
-            'moveDown',
-            t('thingMenu.entry.moveDown'),
-            key.own('moveDown'),
-            {
-              run: () => {
-                moveChapterStep(root, chapterId, 1);
-                hands.focus(chapterId);
+            ),
+            entry('newChapterAfter', t('thingMenu.entry.newChapterAfter'), key.own('newChapter'), {
+              run: () => hands.focus(newChapterAt(ctx, index + 1).sceneId),
+            }),
+          ],
+        },
+        {
+          id: 'move',
+          entries: [
+            entry(
+              'moveUp',
+              t('thingMenu.entry.moveUp'),
+              key.own('moveUp'),
+              {
+                run: () => {
+                  moveChapterStep(root, chapterId, -1);
+                  hands.focus(chapterId);
+                },
               },
-            },
-            index === outline.length - 1 && t('thingMenu.inert.lastChapter'),
-          ),
-        ],
-      },
-      {
-        id: 'compagnon',
-        title: t('thingMenu.compagnon'),
-        entries: [
-          entry(
-            'analyzeChapter',
-            t('thingMenu.entry.analyzeChapter'),
-            NO_KEY,
-            {
-              run: () => {
-                ctx.notify(t('mentor.analysing'));
-                ctx.analyze(
-                  chapter.scenes.map((s) => s.id),
-                  false,
-                );
+              index === 0 && t('thingMenu.inert.firstChapter'),
+            ),
+            entry(
+              'moveDown',
+              t('thingMenu.entry.moveDown'),
+              key.own('moveDown'),
+              {
+                run: () => {
+                  moveChapterStep(root, chapterId, 1);
+                  hands.focus(chapterId);
+                },
               },
-            },
-            away,
-          ),
-          entry(
-            'reviewChapter',
-            t('thingMenu.entry.reviewChapter'),
-            NO_KEY,
-            {
-              run: () => {
-                ctx.notify(t('mentor.reviewing'));
-                ctx.reviewChapter(chapterId, false);
+              index === outline.length - 1 && t('thingMenu.inert.lastChapter'),
+            ),
+          ],
+        },
+        {
+          id: 'compagnon',
+          title: t('thingMenu.compagnon'),
+          entries: [
+            entry(
+              'analyzeChapter',
+              t('thingMenu.entry.analyzeChapter'),
+              NO_KEY,
+              {
+                run: () => {
+                  ctx.notify(t('mentor.analysing'));
+                  ctx.analyze(
+                    chapter.scenes.map((s) => s.id),
+                    false,
+                  );
+                },
               },
-            },
-            away,
-          ),
-        ],
-      },
-      {
-        id: 'trash',
-        entries: [
-          trashEntry(ctx, chapterId, chapterBigPiece(ctx, chapterId), hands, (from) => {
-            const next = (hands.neighbour ?? neighbourOf)(outline, chapterId);
-            askTrashChapter(ctx, chapterId, from, () => hands.focus(next));
-          }),
-        ],
-      },
-    ],
-  };
+              away,
+            ),
+            entry(
+              'reviewChapter',
+              t('thingMenu.entry.reviewChapter'),
+              NO_KEY,
+              {
+                run: () => {
+                  ctx.notify(t('mentor.reviewing'));
+                  ctx.reviewChapter(chapterId, false);
+                },
+              },
+              away,
+            ),
+          ],
+        },
+        {
+          id: 'trash',
+          entries: [
+            trashEntry(ctx, chapterId, chapterBigPiece(ctx, chapterId), hands, (from) => {
+              const next = (hands.neighbour ?? neighbourOf)(outline, chapterId);
+              askTrashChapter(ctx, chapterId, from, () => hands.focus(next));
+            }),
+          ],
+        },
+      ],
+    },
+    {
+      rename: 'renameChapter',
+      newChapterAfter: 'newChapter',
+      moveUp: 'moveChapterUp',
+      moveDown: 'moveChapterDown',
+      analyzeChapter: 'analyzeChapter',
+      reviewChapter: 'reviewChapter',
+      trash: 'trashChapter',
+    },
+  );
 }
 
 /**
@@ -404,63 +436,70 @@ export function variantMenu(
   const key = keysOf(ctx, hands.keys);
   const active = variantId === scene.activeVariantId;
   const loading = there.sceneDocs === null && t('thingMenu.inert.sceneLoading');
-  return {
-    head: { kind: t('thingMenu.kind.variant'), name: variantLabel(t, scene, variantId) },
-    groups: [
-      {
-        id: 'variant',
-        entries: [
-          ...(active
-            ? []
-            : [
-                entry('read', t('thingMenu.entry.readVariant'), key.own('open'), {
-                  run: () => setActiveVariant(root, scene.id, variantId),
-                }),
-              ]),
-          entry('rename', t('thingMenu.entry.rename'), key.own('rename'), {
-            run: () => promptRenameVariant(there, variantId),
-          }),
-        ],
-      },
-      {
-        id: 'new',
-        entries: [
-          // The command copies the active variant: its key is this entry's for that one only.
-          active
-            ? entry(
-                'newVariantFrom',
-                t('thingMenu.entry.newVariantFrom'),
-                key.command('newVariant', isOpen),
-                { command: 'newVariant', run: () => ctx.runOnScene(scene.id, 'newVariant') },
-              )
-            : entry(
-                'newVariantFrom',
-                t('thingMenu.entry.newVariantFrom'),
-                NO_KEY,
-                { run: () => newVariant(there, true, variantId) },
-                loading,
-              ),
-        ],
-      },
-      {
-        id: 'trash',
-        entries: [
-          entry(
-            'trash',
-            t('thingMenu.entry.trash'),
-            key.own('trash'),
-            {
-              run: () => {
-                trashVariantOfScene(there, variantId);
-                hands.focus(scene.id);
+  return standFor(
+    {
+      head: { kind: t('thingMenu.kind.variant'), name: variantLabel(t, scene, variantId) },
+      groups: [
+        {
+          id: 'variant',
+          entries: [
+            ...(active
+              ? []
+              : [
+                  entry('read', t('thingMenu.entry.readVariant'), key.own('open'), {
+                    run: () => setActiveVariant(root, scene.id, variantId),
+                  }),
+                ]),
+            entry('rename', t('thingMenu.entry.rename'), key.own('rename'), {
+              run: () => promptRenameVariant(there, variantId),
+            }),
+          ],
+        },
+        {
+          id: 'new',
+          entries: [
+            // The command copies the active variant: its key is this entry's for that one only.
+            active
+              ? entry(
+                  'newVariantFrom',
+                  t('thingMenu.entry.newVariantFrom'),
+                  key.command('newVariant', isOpen),
+                  { command: 'newVariant', run: () => ctx.runOnScene(scene.id, 'newVariant') },
+                )
+              : entry(
+                  'newVariantFrom',
+                  t('thingMenu.entry.newVariantFrom'),
+                  NO_KEY,
+                  { run: () => newVariant(there, true, variantId) },
+                  loading,
+                ),
+          ],
+        },
+        {
+          id: 'trash',
+          entries: [
+            entry(
+              'trash',
+              t('thingMenu.entry.trash'),
+              key.own('trash'),
+              {
+                run: () => {
+                  trashVariantOfScene(there, variantId);
+                  hands.focus(scene.id);
+                },
               },
-            },
-            scene.variants.length < 2 ? t('thingMenu.inert.onlyVariant') : loading,
-          ),
-        ],
-      },
-    ],
-  };
+              scene.variants.length < 2 ? t('thingMenu.inert.onlyVariant') : loading,
+            ),
+          ],
+        },
+      ],
+    },
+    {
+      read: 'switchVariant',
+      rename: 'renameVariant',
+      trash: 'trashVariant',
+    },
+  );
 }
 
 /**
@@ -475,30 +514,33 @@ export function manuscriptMenu(ctx: Ctx, focusedId: string, hands: DrawerHands):
     outline.findIndex((c) => c.id === id || c.scenes.some((s) => s.id === id));
   const focused = chapterOf(focusedId);
   const index = focused >= 0 ? focused : chapterOf(ctx.sceneId);
-  return {
-    head: { kind: t('thingMenu.kind.manuscript'), name: readProjectMeta(ctx.root)?.title ?? '' },
-    groups: [
-      {
-        id: 'new',
-        entries: [
-          entry('newChapter', t('thingMenu.entry.newChapter'), key.own('newChapter'), {
-            run: () => hands.focus(newChapterAt(ctx, index + 1).sceneId),
-          }),
-        ],
-      },
-      {
-        id: 'compagnon',
-        title: t('thingMenu.compagnon'),
-        entries: [
-          entry(
-            'analyzeManuscript',
-            t('thingMenu.entry.analyzeManuscript'),
-            NO_KEY,
-            { command: 'analyzeManuscript', run: () => void ctx.runCommand('analyzeManuscript') },
-            compagnonAway(ctx),
-          ),
-        ],
-      },
-    ],
-  };
+  return standFor(
+    {
+      head: { kind: t('thingMenu.kind.manuscript'), name: readProjectMeta(ctx.root)?.title ?? '' },
+      groups: [
+        {
+          id: 'new',
+          entries: [
+            entry('newChapter', t('thingMenu.entry.newChapter'), key.own('newChapter'), {
+              run: () => hands.focus(newChapterAt(ctx, index + 1).sceneId),
+            }),
+          ],
+        },
+        {
+          id: 'compagnon',
+          title: t('thingMenu.compagnon'),
+          entries: [
+            entry(
+              'analyzeManuscript',
+              t('thingMenu.entry.analyzeManuscript'),
+              NO_KEY,
+              { command: 'analyzeManuscript', run: () => void ctx.runCommand('analyzeManuscript') },
+              compagnonAway(ctx),
+            ),
+          ],
+        },
+      ],
+    },
+    { newChapter: 'newChapter' },
+  );
 }

@@ -7,6 +7,7 @@ import {
   trashMenuEntry,
   type SurfaceKeys,
   type ThingMenu,
+  standFor,
 } from '../menu/thing-menu';
 
 /**
@@ -36,29 +37,32 @@ export function projectMenu(
   },
 ): ThingMenu {
   const keyOf = (name: keyof typeof PROJECT_KEYS) => surfaceKey(primary, project.keys, name);
-  return {
-    head: { kind: t('thingMenu.kind.project'), name: project.name },
-    groups: [
-      {
-        id: 'project',
-        entries: [
-          menuEntry('open', t('thingMenu.entry.open'), keyOf('open'), {
-            run: () => project.open(),
-          }),
-          menuEntry('rename', t('thingMenu.entry.rename'), keyOf('rename'), {
-            run: () => project.rename(),
-          }),
-        ],
-      },
-      {
-        id: 'trash',
-        entries: [
-          trashMenuEntry(t, keyOf('trash'), () => project.askTrash(), {
-            big: true,
-            armed: project.armed,
-          }),
-        ],
-      },
-    ],
-  };
+  return standFor(
+    {
+      head: { kind: t('thingMenu.kind.project'), name: project.name },
+      groups: [
+        {
+          id: 'project',
+          entries: [
+            menuEntry('open', t('thingMenu.entry.open'), keyOf('open'), {
+              run: () => project.open(),
+            }),
+            menuEntry('rename', t('thingMenu.entry.rename'), keyOf('rename'), {
+              run: () => project.rename(),
+            }),
+          ],
+        },
+        {
+          id: 'trash',
+          entries: [
+            trashMenuEntry(t, keyOf('trash'), () => project.askTrash(), {
+              big: true,
+              armed: project.armed,
+            }),
+          ],
+        },
+      ],
+    },
+    { rename: 'renameProject' },
+  );
 }

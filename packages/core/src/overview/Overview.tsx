@@ -70,6 +70,8 @@ export interface OverviewProps {
   /** Open a scene and go back to writing. */
   readonly onOpen: (sceneId: string) => void;
   readonly onClose: () => void;
+  /** A restore point of the open scene: its preview shows at once (from the drawer's menu). */
+  readonly preview?: string | null;
   /** The Compagnon's key, at the strip's right end, before the help (DESIGN 1.25). */
   readonly compagnon?: ReactNode;
 }
@@ -78,7 +80,14 @@ export interface OverviewProps {
  * Overview of the manuscript (docs/DESIGN.md §4.4): a column per chapter, a
  * card per scene. Arrows move, ⌥ + arrows move the scene, ↵ writes, Échap goes back.
  */
-export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewProps) {
+export function Overview({
+  ctx,
+  active,
+  onOpen,
+  onClose,
+  preview: asked,
+  compagnon,
+}: OverviewProps) {
   const { t, i18n } = useTranslation();
   const host = useHostWords();
   const { outline } = ctx;
@@ -134,7 +143,7 @@ export function Overview({ ctx, active, onOpen, onClose, compagnon }: OverviewPr
   const checkpoints = history
     ? allCheckpoints.filter((c) => c.variantId === selected?.scene.activeVariantId)
     : [];
-  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(asked ?? null);
   const preview = checkpoints.find((c) => c.id === previewId);
   const previewRef = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLElement>(null);

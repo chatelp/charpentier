@@ -1,4 +1,11 @@
-import { authorWriteNote, createAgentWriter, guids } from '@charpentier/schema';
+import {
+  addInterviewMessage,
+  agentOrigin,
+  authorWriteNote,
+  createAgentWriter,
+  guids,
+} from '@charpentier/schema';
+import type { Platform, SyncService } from '@charpentier/platform';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 import { expect } from 'vitest';
@@ -47,6 +54,37 @@ async function written(options: Parameters<typeof startApp>[0] = {}) {
   await answer('Au présent');
   await mouseBack();
   return app;
+}
+
+async function drawerOpen() {
+  await userEvent.keyboard(chord('j'));
+  await screen.findByRole('complementary', { name: 'Plan du manuscrit' });
+  await mouseBack();
+}
+
+/** The settings, on a section, with what the platform brings for it. */
+async function settingsAt(section: string, platform: Partial<Platform> = {}) {
+  await written({ platform });
+  await command('Réglages de l');
+  const rail = await screen.findByRole('listbox', { name: 'Sections des réglages' });
+  await userEvent.click(within(rail).getByRole('option', { name: new RegExp(`^${section}`) }));
+  await screen.findByRole('region', { name: section });
+  await mouseBack();
+}
+
+/** A sync service, signed in or not; nothing reaches a server. */
+function fakeSync(signedIn: boolean): SyncService {
+  return {
+    status: () => (signedIn ? 'synced' : 'off'),
+    onStatusChange: () => () => {},
+    account: async () =>
+      signedIn ? { server: 'https://ecrire.example.org', email: 'auteur@example.org' } : null,
+    signIn: async () => 'ok',
+    signOut: async () => {},
+    devices: async () => [],
+    revokeDevice: async () => true,
+    openAdmin: async () => 'opened',
+  };
 }
 
 /** The views fade in: what is measured is the screen once it has stopped moving. */
@@ -184,6 +222,25 @@ export const SCREENS: Readonly<Record<string, () => Promise<unknown>>> = {
     await userEvent.keyboard(chord('.'));
     await screen.findByRole('button', { name: 'Envoyer à nouveau' });
   },
+  'the interview, guided, a question asked': async () => {
+    const { docs, prefs } = await written({ platform: { agents: createFakeCompagnon().agents } });
+    const mentor = docs.get(guids.mentor(String(prefs.get('lastProjectId')))) as Y.Doc;
+    addInterviewMessage(
+      mentor,
+      {
+        role: 'compagnon',
+        text: '',
+        mode: 'guided',
+        section: 'meta',
+        question: 'En une phrase, qui veut quoi ?',
+        why: 'Le pitch dit ce que le roman promet au lecteur.',
+      },
+      agentOrigin('interview'),
+    );
+    await userEvent.keyboard(chord('0'));
+    await userEvent.click(await screen.findByRole('button', { name: /Dirigé/i }));
+    await screen.findByText('En une phrase, qui veut quoi ?');
+  },
   'the display sheet': async () => {
     await written();
     await userEvent.click(screen.getByTitle(/^Affichage/));
@@ -241,6 +298,98 @@ export const SCREENS: Readonly<Record<string, () => Promise<unknown>>> = {
     await command('Réglages de l');
     await waitFor(() => expect(document.querySelector('.ch-aset-group')).not.toBeNull());
   },
+  // ─── The menus of the drawer's things, the Compagnon there to be asked (rule 1) ───
+  'the menu of a chapter, the Compagnon there': async () => {
+    await written({ platform: { agents: createFakeCompagnon().agents } });
+    await drawerOpen();
+    await userEvent.click(screen.getByRole('button', { name: 'Actions du chapitre Chapitre 1' }));
+    await screen.findByRole('menu', { name: 'Chapitre · Chapitre 1' });
+  },
+  'the menu of the last chapter, the Compagnon there': async () => {
+    await written({ platform: { agents: createFakeCompagnon().agents } });
+    await drawerOpen();
+    await userEvent.click(screen.getByRole('button', { name: 'Actions du chapitre Le fleuve' }));
+    await screen.findByRole('menu', { name: 'Chapitre · Le fleuve' });
+  },
+  'the menu of a variant': async () => {
+    await written();
+    await drawerOpen();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Actions de la variante Au présent' }),
+    );
+    await screen.findByRole('menu', { name: 'Variante · Au présent' });
+  },
+  'the menu of the manuscript, the Compagnon there': async () => {
+    await written({ platform: { agents: createFakeCompagnon().agents } });
+    await drawerOpen();
+    await userEvent.click(screen.getByRole('button', { name: /^Actions du manuscrit/ }));
+    await screen.findByRole('menu', { name: /^Manuscrit · / });
+  },
+  'the menu of a restore point, in the drawer': async () => {
+    await written();
+    await drawerOpen();
+    const [first] = await screen.findAllByRole('button', {
+      name: /^Actions du point de restauration/,
+    });
+    if (first) await userEvent.click(first);
+    await screen.findByRole('menu', { name: /^Point de restauration · / });
+  },
+  'the Compagnon panel, the Compagnon there': async () => {
+    await written({ platform: { agents: createFakeCompagnon().agents } });
+    await userEvent.keyboard(chord('l'));
+    await screen.findByRole('tab', { name: /Points à traiter/ });
+  },
+  // ─── The Atelier's other rails ───
+  'the Atelier, the structure, the Compagnon there': async () => {
+    await written({ platform: { agents: createFakeCompagnon().agents } });
+    await userEvent.keyboard(chord('3'));
+    await screen.findByRole('listbox', { name: 'Structure' });
+  },
+  'the Atelier, the rules of the world': async () => {
+    await written();
+    await userEvent.keyboard(chord('4'));
+    await screen.findByRole('listbox', { name: 'Règles du monde' });
+  },
+  'the Atelier, the clues, the Compagnon there': async () => {
+    await written({ platform: { agents: createFakeCompagnon().agents } });
+    await userEvent.keyboard(chord('5'));
+    await screen.findByRole('listbox', { name: /Indices/ });
+  },
+  'the Atelier, style and voice, empty, the Compagnon there': async () => {
+    await written({ platform: { agents: createFakeCompagnon().agents } });
+    await userEvent.keyboard(chord('6'));
+    await screen.findByRole('heading', { name: /Style/ });
+  },
+  'the Atelier, a character, the Compagnon there': async () => {
+    await written({ platform: { agents: createFakeCompagnon().agents } });
+    await command('Nouveau personnage');
+    await answer('Hélène Varenne');
+    await waitFor(() => expect(document.querySelector('.ch-work-btn')).not.toBeNull());
+  },
+  // ─── The sections of the settings ───
+  'the settings, writing': () => settingsAt('Écriture'),
+  'the settings, the Compagnon there': () =>
+    settingsAt('Compagnon', { agents: createFakeCompagnon().agents }),
+  'the settings, the Compagnon’s key to unlock': () =>
+    settingsAt('Compagnon', {
+      agents: {
+        ...createFakeCompagnon().agents,
+        status: () => 'locked' as const,
+        unlock: async () => 'unlocked' as const,
+      },
+    }),
+  'the settings, the sync, signed out': () =>
+    settingsAt('Synchronisation', { sync: fakeSync(false) }),
+  'the settings, the sync, signed in': () =>
+    settingsAt('Synchronisation', { sync: fakeSync(true) }),
+  'the settings, the library': () =>
+    settingsAt('Bibliothèque', {
+      libraryFolder: {
+        current: async () => '/Users/pierre/Documents/Charpentier',
+        choose: async () => false,
+        reveal: async () => {},
+      },
+    }),
   'the library': async () => {
     await written();
     await userEvent.keyboard(chord('o'));

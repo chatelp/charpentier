@@ -95,6 +95,7 @@ export function TrashFoot<Line extends TrashLine>({
               <button
                 type="button"
                 className="ch-btn ch-trash-restore"
+                data-command="restoreFromTrash"
                 data-trash-row
                 aria-label={t('trash.restoreLabel', { name: line.name })}
                 onClick={() => {

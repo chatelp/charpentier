@@ -76,7 +76,13 @@ export function SceneHeader({
         </>
       ) : (
         scene.variants.length > 1 && (
-          <button type="button" tabIndex={-1} className="ch-crumb is-variant" onClick={onVariants}>
+          <button
+            type="button"
+            tabIndex={-1}
+            className="ch-crumb is-variant"
+            data-command="switchVariant"
+            onClick={onVariants}
+          >
             {t('header.variant', { letter: variantLetter(variantIndex) })}
           </button>
         )

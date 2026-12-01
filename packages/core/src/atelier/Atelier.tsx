@@ -134,6 +134,16 @@ const STRUCTURE_WORK = { task: 'structure' } as const;
 const CLUES_WORK = { task: 'clues' } as const;
 const STYLE_WORK = { task: 'style' } as const;
 
+/** The registry command that makes an entry of each module (`data-command` on its « + »). */
+const NEW_COMMAND: Readonly<Record<EntityModule, string>> = {
+  characters: 'newCharacter',
+  acts: 'newAct',
+  arcs: 'newArc',
+  worldRules: 'newWorldRule',
+  clues: 'newClue',
+  style: 'newStyleChoice',
+};
+
 /** The « + New » buttons under the filter, by rail (docs/DESIGN.md §4.5). */
 const NEW_ENTRY: Record<AtelierModule, readonly EntityModule[]> = {
   meta: [],
@@ -369,6 +379,7 @@ export function Atelier({
             tabIndex={interview ? 0 : -1}
             data-atl-focus=""
             className="ch-atl-module is-interview"
+            data-command="atelierInterview"
             onClick={() => onLocation({ rail: 'interview' })}
           >
             <Medallion name="entretien" size={30} mentor />
@@ -381,6 +392,7 @@ export function Atelier({
             tabIndex={notebook ? 0 : -1}
             data-atl-focus=""
             className="ch-atl-module is-interview"
+            data-command="atelierNotebook"
             onClick={() => onLocation({ rail: 'notebook' })}
           >
             <Medallion name="carnet" size={30} mentor />
@@ -397,6 +409,7 @@ export function Atelier({
                 tabIndex={m === location.rail ? 0 : -1}
                 data-atl-focus=""
                 className="ch-atl-module"
+                data-command={`atelier${m.charAt(0).toUpperCase()}${m.slice(1)}`}
                 onClick={() => {
                   onLocation({ rail: m });
                   setQuery('');
@@ -455,6 +468,7 @@ export function Atelier({
               type="button"
               className="ch-btn ch-atl-new"
               title={t('atelier.newKeyHint')}
+              data-command={NEW_COMMAND[module]}
               onClick={() =>
                 createEntityPrompt(ctx, module, (id) =>
                   onLocation({ rail, target: { module, entityId: id } }, true),
@@ -1042,12 +1056,13 @@ function StyleEmpty({
             type="button"
             className="ch-btn is-mentor"
             disabled={!!ctx.work.running}
+            data-command="importReference"
             onClick={() => ctx.askWork({ task: 'style' })}
           >
             {t('reference.import')}
           </button>
         )}
-        <button type="button" className="ch-btn" onClick={onNew}>
+        <button type="button" className="ch-btn" data-command="newStyleChoice" onClick={onNew}>
           {t('atelier.newEntry.style')} <kbd>{t('atelier.styleEmpty.newKey')}</kbd>
         </button>
       </p>

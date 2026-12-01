@@ -35,6 +35,14 @@ export const workLocation = (ref: WorkRef): AtelierLocation =>
       ? { rail: 'interview' }
       : { rail: workRail(ref) };
 
+/** The registry command that asks for each work (`data-command` on its button). */
+const WORK_COMMAND: Readonly<Record<WorkRef['task'], string>> = {
+  structure: 'checkStructure',
+  clues: 'trackClues',
+  character: 'characterReport',
+  style: 'importReference',
+};
+
 /** The entries a work proposes, by task (« 2 propositions » selects the first). */
 const PROPOSED_IN: Record<'structure' | 'clues' | 'style', readonly EntityModule[]> = {
   structure: ['acts', 'arcs'],
@@ -403,6 +411,7 @@ export function WorkBlock({
         type="button"
         className="ch-btn ch-work-btn"
         aria-disabled={inert || undefined}
+        data-command={inert ? undefined : WORK_COMMAND[task]}
         onClick={() => {
           if (!inert) ctx.askWork(work);
         }}

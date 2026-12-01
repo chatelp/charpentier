@@ -139,7 +139,8 @@ export interface WorkspaceContext {
   /** What waits for its second press, if anything (its label reads « Confirmer : … »). */
   readonly armed: Armed | null;
   openWriting(): void;
-  openOverview(): void;
+  /** The overview; `preview`: a restore point of the open scene, its preview shown. */
+  openOverview(preview?: string): void;
   /** The library of projects; `creating` opens the new project form. */
   openLibrary(creating?: boolean): void;
   /** Opens another project of the library, where the author left it. */

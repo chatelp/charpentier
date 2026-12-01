@@ -115,6 +115,21 @@
   margin: -2px 0;
 }
 
+.ch-nav-checkpoint-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ch-nav-checkpoint-line > .ch-nav-checkpoint {
+  flex: 1;
+  min-width: 0;
+}
+
+.ch-nav-checkpoint-line .ch-more {
+  margin: -2px 0;
+}
+
 .ch-nav-variant {
   flex: 1;
   min-width: 0;

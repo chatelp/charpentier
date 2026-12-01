@@ -41,6 +41,8 @@ export function InterventionSlider({
         aria-valuemax={4}
         aria-valuenow={level}
         aria-valuetext={t(`mentor.level.name.${level}`)}
+        // Its steps do what « Plus d'aide » and « Moins d'aide » do.
+        data-command="moreHelp lessHelp"
         onKeyDown={onKeyDown}
       >
         {LEVELS.map((step) => (

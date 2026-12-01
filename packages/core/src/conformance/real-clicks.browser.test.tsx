@@ -1,6 +1,6 @@
 import { cleanup } from '@testing-library/react';
 import { page, userEvent } from 'vitest/browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import '../styles/base.css';
 import { SCREENS, settled } from './screens';
 
@@ -68,6 +68,9 @@ describe.each(Object.keys(SCREENS))('a real click, %s', (name) => {
     await SCREENS[name]?.();
     await settled();
     const clicks = swallowClicks();
+    // Always gone at the end, even when this screen fails: left, it would swallow the clicks of
+    // every screen after it.
+    onTestFinished(() => clicks.stop());
     const faults: string[] = [];
     let tried = 0;
     for (const el of [...document.querySelectorAll(CLICKABLE)]) {
@@ -104,7 +107,7 @@ describe.each(Object.keys(SCREENS))('a real click, %s', (name) => {
           `le clic arrive ailleurs (${hit instanceof Element ? describeEl(hit) : 'nulle part'}) : ${describeEl(el)}`,
         );
     }
-    clicks.stop();
-    expect({ tried: tried > 3, faults }).toEqual({ tried: true, faults: [] });
-  });
+    // Something was clicked: the screen is there (a small menu has two or three entries).
+    expect({ tried: tried > 0, faults }).toEqual({ tried: true, faults: [] });
+  }, 60_000);
 });

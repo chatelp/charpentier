@@ -360,6 +360,7 @@ export function Interview({
               disabled={!available}
               aria-pressed={guided === g}
               className={guided === g ? 'is-on' : undefined}
+              data-command="toggleInterviewMode"
               onClick={() => g !== guided && ctx.updatePrefs({ interviewGuided: g })}
             >
               {g ? t('interview.guided') : t('interview.free')}
@@ -552,6 +553,7 @@ export function Interview({
             <button
               type="button"
               className="ch-btn ch-interview-other"
+              data-command="interviewOtherSection"
               onClick={() => void ctx.runCommand('interviewOtherSection')}
             >
               {t('interview.otherSection')} <kbd>{ctx.shortcutLabel('interviewOtherSection')}</kbd>

@@ -196,3 +196,22 @@ export function ariaKeyShortcut(chord: Chord): string {
 
 /** Whether an entry can be chosen now. */
 export const isInert = (entry: MenuEntry): boolean => entry.disabled !== undefined;
+
+/**
+ * Names the registry command each entry does on its own thing (`data-command`, docs/DESIGN.md
+ * §5.0 rule 1: the command's entry is found on the thing), where the entry does not run the
+ * command itself (it acts on another scene than the open one, say).
+ */
+export function standFor(menu: ThingMenu, commands: Readonly<Record<string, string>>): ThingMenu {
+  return {
+    ...menu,
+    groups: menu.groups.map((group) => ({
+      ...group,
+      entries: group.entries.map((entry) =>
+        entry.command === undefined && commands[entry.id] !== undefined
+          ? { ...entry, command: commands[entry.id] }
+          : entry,
+      ),
+    })),
+  };
+}

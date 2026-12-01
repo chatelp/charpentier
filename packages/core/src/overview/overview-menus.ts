@@ -1,5 +1,12 @@
 import type { OutlineChapter } from '@charpentier/schema';
-import { menuEntry, menuGroups, NO_KEY, surfaceKey, type ThingMenu } from '../menu/thing-menu';
+import {
+  menuEntry,
+  menuGroups,
+  NO_KEY,
+  standFor,
+  surfaceKey,
+  type ThingMenu,
+} from '../menu/thing-menu';
 import type { WorkspaceContext } from '../workspace/workspace-context';
 
 /**
@@ -36,29 +43,32 @@ export function checkpointMenu(
 ): ThingMenu {
   const { t } = ctx;
   const primary = ctx.platform.keybindings.primaryModifier;
-  return {
-    head: { kind: t('thingMenu.kind.checkpoint'), name },
-    groups: menuGroups([
-      {
-        id: 'checkpoint',
-        entries: [
-          menuEntry(
-            'preview',
-            t('thingMenu.entry.previewCheckpoint'),
-            surfaceKey(primary, CHECKPOINT_KEYS, 'preview'),
-            { run: act.preview },
-          ),
-          menuEntry('restore', t('thingMenu.entry.restoreCheckpoint'), NO_KEY, {
-            run: act.restore,
-          }),
-          menuEntry(
-            'toVariant',
-            t('thingMenu.entry.checkpointToVariant'),
-            surfaceKey(primary, CHECKPOINT_KEYS, 'toVariant'),
-            { run: act.toVariant },
-          ),
-        ],
-      },
-    ]),
-  };
+  return standFor(
+    {
+      head: { kind: t('thingMenu.kind.checkpoint'), name },
+      groups: menuGroups([
+        {
+          id: 'checkpoint',
+          entries: [
+            menuEntry(
+              'preview',
+              t('thingMenu.entry.previewCheckpoint'),
+              surfaceKey(primary, CHECKPOINT_KEYS, 'preview'),
+              { run: act.preview },
+            ),
+            menuEntry('restore', t('thingMenu.entry.restoreCheckpoint'), NO_KEY, {
+              run: act.restore,
+            }),
+            menuEntry(
+              'toVariant',
+              t('thingMenu.entry.checkpointToVariant'),
+              surfaceKey(primary, CHECKPOINT_KEYS, 'toVariant'),
+              { run: act.toVariant },
+            ),
+          ],
+        },
+      ]),
+    },
+    { restore: 'restoreCheckpoint', toVariant: 'variantFromCheckpoint' },
+  );
 }

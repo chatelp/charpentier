@@ -28,6 +28,8 @@ import {
   promptRenameVariant,
   trashVariantOfScene,
   variantLabel,
+  restoreOpenSceneTo,
+  variantOfOpenSceneFrom,
 } from '../commands/variant-commands';
 import { useDocSnapshot } from '../hooks/use-doc-snapshot';
 import { variantLetter } from '../workspace/SceneChrome';
@@ -50,6 +52,7 @@ import type { WorkspaceContext } from '../workspace/workspace-context';
 import './navigator.css';
 import { useHostWords } from '../app/host-words';
 import { MoreButton } from '../menu/MoreButton';
+import { checkpointMenu } from '../overview/overview-menus';
 import { TrashFoot } from '../trash/TrashFoot';
 import { manuscriptTrash } from '../trash/manuscript-trash';
 import type { ThingMenu } from '../menu/thing-menu';
@@ -449,7 +452,12 @@ export function Navigator({ ctx, outline, active, onClose, signals }: NavigatorP
         <button type="button" tabIndex={-1} className="is-on" aria-pressed="true">
           {t('navigator.title')}
         </button>
-        <button type="button" tabIndex={-1} onClick={ctx.openOverview}>
+        <button
+          type="button"
+          tabIndex={-1}
+          data-command="toggleOverview"
+          onClick={() => ctx.openOverview()}
+        >
           {t('navigator.overview')} <kbd>{ctx.shortcutLabel('toggleOverview')}</kbd>
         </button>
       </div>
@@ -594,14 +602,53 @@ export function Navigator({ ctx, outline, active, onClose, signals }: NavigatorP
                   {checkpoints.length > 0 && (
                     <>
                       <p className="ch-nav-sub-title ch-label">{t('navigator.checkpoints')}</p>
-                      {checkpoints.map((c) => (
-                        <p key={c.id} className="ch-nav-checkpoint">
-                          <span>{formatCheckpointDate(ctx, c.createdAt)}</span>
-                          <span className="ch-nav-sub-meta">
-                            {c.label ? `« ${c.label} »` : t(`history.reason.${c.reason}`)}
-                          </span>
-                        </p>
-                      ))}
+                      <ul className="ch-nav-variants" role="none">
+                        {checkpoints.map((c) => {
+                          const name = `${formatCheckpointDate(ctx, c.createdAt)} · ${
+                            c.label ? `« ${c.label} »` : t(`history.reason.${c.reason}`)
+                          }`;
+                          const menuOf = (line: HTMLElement, pointer?: { x: number; y: number }) =>
+                            openMenu(
+                              `checkpoint:${c.id}`,
+                              (w) =>
+                                checkpointMenu(w, name, {
+                                  preview: () => w.openOverview(c.id),
+                                  restore: () => restoreOpenSceneTo(w, c),
+                                  toVariant: () => variantOfOpenSceneFrom(w, c),
+                                }),
+                              line,
+                              line.querySelector<HTMLElement>('.ch-more'),
+                              pointer,
+                            );
+                          return (
+                            <li
+                              role="none"
+                              key={c.id}
+                              className="ch-nav-checkpoint-line"
+                              onContextMenu={(e) => {
+                                const line = e.currentTarget;
+                                onMenuGesture(e, (pointer) => menuOf(line, pointer));
+                              }}
+                            >
+                              <p className="ch-nav-checkpoint">
+                                <span>{formatCheckpointDate(ctx, c.createdAt)}</span>
+                                <span className="ch-nav-sub-meta">
+                                  {c.label ? `« ${c.label} »` : t(`history.reason.${c.reason}`)}
+                                </span>
+                              </p>
+                              <MoreButton
+                                label={t('thingMenu.actionsOf.checkpoint', { name })}
+                                open={ctx.menuOf === `checkpoint:${c.id}`}
+                                onOpen={(button) => {
+                                  const line =
+                                    button.closest<HTMLElement>('.ch-nav-checkpoint-line');
+                                  if (line) menuOf(line);
+                                }}
+                              />
+                            </li>
+                          );
+                        })}
+                      </ul>
                     </>
                   )}
                 </li>
