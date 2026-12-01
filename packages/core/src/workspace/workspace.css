@@ -310,6 +310,12 @@
   font-weight: 500;
 }
 
+/* It has the keyboard (asked from the Mac's menu bar, DESIGN 1.48): ringed, as all that has it. */
+.ch-footer .ch-footer-confirm:focus {
+  outline: 2px solid var(--ch-author);
+  outline-offset: 2px;
+}
+
 /* A foot too narrow for the rest of the phrase: two lines, the plate grows upward. */
 @container foot-posed (max-width: 350px) {
   .ch-footer .ch-posed,

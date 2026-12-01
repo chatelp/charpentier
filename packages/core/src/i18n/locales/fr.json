@@ -901,6 +901,8 @@
     "fixWord": "Remplacer « {{word}} » par…",
     "addToDictionary": "Ajouter « {{word}} » au dictionnaire du projet",
     "added": "« {{word}} » ajouté au dictionnaire du projet.",
+    "undoAdd": "Annuler l’ajout de « {{word}} » au dictionnaire du projet",
+    "removed": "« {{word}} » retiré du dictionnaire du projet.",
     "noIssue": "Aucune correction à proposer dans cette scène.",
     "fixedTypography_one": "{{count}} correction typographique appliquée.",
     "fixedTypography_other": "{{count}} corrections typographiques appliquées.",
@@ -1475,7 +1477,7 @@
     },
     "text": "Texte",
     "corrections": "Corrections",
-    "pasteRefused": "Le navigateur garde le presse-papiers pour lui : collez avec {{key}}.",
+    "pasteRefused": "Le navigateur n’a pas permis de coller depuis le menu. {{key}} colle ici.",
     "back": "‹ Retour",
     "noMatch": "Aucun choix de ce nom.",
     "noChapterNamed": "Aucun chapitre de ce nom.",
@@ -1523,7 +1525,8 @@
       "dismiss": "Ignorer"
     },
     "inert": {
-      "noSelection": "Rien n’est sélectionné.",
+      "noSelection": "Sélectionnez d’abord le texte.",
+      "pasteBlocked": "Le navigateur ne permet pas de coller depuis un menu : {{key}} colle ici.",
       "noSuggestion": "Le correcteur ne connaît pas de mot proche.",
       "firstScene": "C’est déjà la première scène.",
       "lastScene": "C’est déjà la dernière scène.",

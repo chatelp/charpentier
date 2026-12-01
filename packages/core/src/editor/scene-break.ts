@@ -29,32 +29,33 @@ export const SceneBreak = Node.create({
         () =>
         ({ tr, dispatch }) => {
           if (!dispatch) return true;
-          tr.deleteSelection();
-          const $pos = tr.selection.$from;
-          if (!$pos.parent.isTextblock) return false;
+          // After the paragraph where the cursor (or the selection) ends: nothing is cut, nothing
+          // replaced (DESIGN 1.47, rule 3).
+          const $end = tr.selection.$to;
+          if (!$end.parent.isTextblock) return false;
           const paragraph = tr.doc.type.schema.nodes['paragraph'];
           if (!paragraph) return false;
           const sceneBreak = this.type.create();
-          const depth = $pos.depth; // 1 in a paragraph, 2 in a quote's paragraph
-          const atEnd = $pos.parentOffset === $pos.parent.content.size;
-          const inLastBlockOfTop = depth === 1 || $pos.index(1) === $pos.node(1).childCount - 1;
-          if (depth === 1 && $pos.parentOffset === 0) {
-            // At the start of a top-level paragraph (empty or not): break goes before it.
-            const at = $pos.before(1);
+          const depth = $end.depth; // 1 in a paragraph, 2 in a quote's paragraph
+          if (depth === 1 && $end.parent.content.size === 0) {
+            // An empty paragraph: the break takes its place, and writing goes on after it.
+            const at = $end.before(1);
             tr.insert(at, sceneBreak);
             tr.setSelection(TextSelection.create(tr.doc, at + sceneBreak.nodeSize + 1));
-          } else if (atEnd && inLastBlockOfTop) {
-            // At the end of a paragraph or of a quote: break, then a plain paragraph.
-            const at = $pos.after(1);
-            tr.insert(at, [sceneBreak, paragraph.create()]);
-            tr.setSelection(TextSelection.create(tr.doc, at + sceneBreak.nodeSize + 1));
-          } else {
-            // Split up to the top level, so the break never lands inside a quote.
-            tr.split($pos.pos, depth);
-            const boundary = $pos.pos + depth;
-            tr.insert(boundary, sceneBreak);
-            tr.setSelection(TextSelection.create(tr.doc, boundary + sceneBreak.nodeSize + depth));
+            tr.scrollIntoView();
+            return true;
           }
+          let at = $end.after(1);
+          if (depth > 1) {
+            // In a quote: after this paragraph, the quote split there, if more of it follows.
+            const after = $end.after(depth);
+            if (after < $end.end(depth - 1)) {
+              tr.split(after, depth - 1);
+              at = after + depth - 1;
+            }
+          }
+          tr.insert(at, [sceneBreak, paragraph.create()]);
+          tr.setSelection(TextSelection.create(tr.doc, at + sceneBreak.nodeSize + 1));
           tr.scrollIntoView();
           return true;
         },

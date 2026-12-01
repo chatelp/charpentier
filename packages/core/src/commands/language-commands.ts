@@ -1,4 +1,9 @@
-import { addToDictionary, listEntities, setMentorLevel } from '@charpentier/schema';
+import {
+  addToDictionary,
+  listEntities,
+  removeFromDictionary,
+  setMentorLevel,
+} from '@charpentier/schema';
 import { workName } from '../work/use-background-work';
 import type { Editor } from '@tiptap/core';
 import {
@@ -29,7 +34,16 @@ const issueHere = (ctx: WorkspaceContext) =>
 export function addWordToDictionary(ctx: WorkspaceContext, editor: Editor, word: string): void {
   addToDictionary(ctx.root, word);
   editor.commands.refreshLanguageCheck();
-  ctx.notify(ctx.t('language.added', { word }));
+  // On every device of the project: it says so, with its way back (DESIGN 1.47, rule 4).
+  ctx.offerUndo({
+    message: ctx.t('language.added', { word }),
+    name: word,
+    label: ctx.t('language.undoAdd', { word }),
+    undo: () => {
+      removeFromDictionary(ctx.root, word);
+      if (!editor.isDestroyed) editor.commands.refreshLanguageCheck();
+    },
+  });
   editor.view.focus();
 }
 

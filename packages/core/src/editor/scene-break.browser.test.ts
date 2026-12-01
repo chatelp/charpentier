@@ -16,6 +16,8 @@ function breakAt(html: string, place: (e: Editor) => void, typed = 'Suite.') {
 
 const HR = '<hr class="ch-scene-break">';
 
+// DESIGN 1.47: after the paragraph of the cursor, the cursor after it; never a cut paragraph,
+// never a selection replaced (rule 3). To cut a paragraph by a break: ⏎, then ⌘⇧⏎.
 describe('insertSceneBreak', () => {
   it('at the end of a paragraph, opens a new paragraph after the break', () => {
     expect(breakAt('<p>Fin.</p>', (e) => e.commands.focus('end'))).toBe(
@@ -23,13 +25,21 @@ describe('insertSceneBreak', () => {
     );
   });
 
-  it('in the middle of a paragraph, splits it around the break', () => {
-    expect(breakAt('<p>AvantAprès</p>', (e) => e.commands.setTextSelection(6), '')).toBe(
-      `<p>Avant</p>${HR}<p>Après</p>`,
+  it('in the middle of a paragraph, goes after it: the paragraph stays whole', () => {
+    expect(breakAt('<p>AvantAprès</p><p>Puis.</p>', (e) => e.commands.setTextSelection(6))).toBe(
+      `<p>AvantAprès</p>${HR}<p>Suite.</p><p>Puis.</p>`,
     );
   });
 
-  it('in an empty paragraph, puts the break before it and keeps writing there', () => {
+  it('never replaces a selection: after the paragraph where it ends, the text whole', () => {
+    expect(
+      breakAt('<p>Un deux.</p><p>Trois.</p>', (e) =>
+        e.commands.setTextSelection({ from: 2, to: 9 }),
+      ),
+    ).toBe(`<p>Un deux.</p>${HR}<p>Suite.</p><p>Trois.</p>`);
+  });
+
+  it('in an empty paragraph, takes its place, and writing goes on after it', () => {
     expect(breakAt('<p>Un.</p><p></p>', (e) => e.commands.focus('end'))).toBe(
       `<p>Un.</p>${HR}<p>Suite.</p>`,
     );
@@ -41,13 +51,13 @@ describe('insertSceneBreak', () => {
     );
   });
 
-  it('inside a quote, splits the quote around the break', () => {
+  it('inside a quote, after its paragraph: the quote is split there, never a paragraph', () => {
     expect(
-      breakAt(
-        '<blockquote><p>Un.</p><p>Deux.</p></blockquote>',
-        (e) => e.commands.setTextSelection(5),
-        '',
+      breakAt('<blockquote><p>Un.</p><p>Deux.</p></blockquote>', (e) =>
+        e.commands.setTextSelection(3),
       ),
-    ).toBe(`<blockquote><p>Un.</p></blockquote>${HR}<blockquote><p>Deux.</p></blockquote>`);
+    ).toBe(
+      `<blockquote><p>Un.</p></blockquote>${HR}<p>Suite.</p><blockquote><p>Deux.</p></blockquote>`,
+    );
   });
 });

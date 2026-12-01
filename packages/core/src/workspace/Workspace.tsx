@@ -62,7 +62,13 @@ import { ThingMenuHost } from '../menu/ThingMenuSheet';
 import { ariaKeyShortcut, type MenuRequest, type ThingMenu } from '../menu/thing-menu';
 import { MoreButton } from '../menu/MoreButton';
 import { sceneMenu, type DrawerHands } from '../navigator/navigator-menus';
-import { correctionsAt, pasteFromClipboard, textGroup, textMenu } from '../editor/text-menu';
+import {
+  correctionsAt,
+  pasteBlocked,
+  pasteFromClipboard,
+  textGroup,
+  textMenu,
+} from '../editor/text-menu';
 import { CommandPalette } from '../palette/CommandPalette';
 import type { PaletteRequest, PaletteScope } from '../palette/palette-request';
 import { lastScenePref, type ProjectSession } from './default-scene';
@@ -118,6 +124,8 @@ interface StatusLine {
   readonly undoLabel?: string;
   /** The thing's name in `text`, the only part that is cut. */
   readonly name?: string | undefined;
+  /** How long it stays, when not the default. */
+  readonly ms?: number | undefined;
 }
 
 const STATUS_MS = 4000;
@@ -631,7 +639,7 @@ export function ProjectWorkspace({
     return () => clearTimeout(timer);
   }, [showPendingSignal, sceneSignals]);
 
-  const notify = (text: string) => setStatus({ key: ++paletteSequence, text });
+  const notify = (text: string, ms?: number) => setStatus({ key: ++paletteSequence, text, ms });
 
   // The ways back on offer after things went to the trash, the most recent last: ⌘Z, or
   // « Annuler » in the status line, takes them one by one (DESIGN §4.7, 1.37), until the author
@@ -955,9 +963,10 @@ export function ProjectWorkspace({
     if (!menu) return;
     return menu.onCommand((id) => {
       if (!isCovered() && announceCommand({ id, from: 'control' }))
-        void registry.execute(id, latest.current);
+        // A question asked from the menu bar takes the keyboard (DESIGN 1.48).
+        void presses.within('menubar', () => registry.execute(id, latest.current));
     });
-  }, [platform, registry]);
+  }, [platform, registry, presses]);
   const { uiSounds, typingSounds } = prefs;
   useEffect(() => {
     platform.menu?.set(
@@ -1045,7 +1054,7 @@ export function ProjectWorkspace({
     if (statusDue.current.key !== status.key)
       statusDue.current = {
         key: status.key,
-        at: Date.now() + (status.undoLabel ? UNDO_STATUS_MS : STATUS_MS),
+        at: Date.now() + (status.ms ?? (status.undoLabel ? UNDO_STATUS_MS : STATUS_MS)),
       };
     const left = Math.max(statusDue.current.at - Date.now(), AFTER_HOVER_MS);
     const timer = setTimeout(() => setStatus(null), left);
@@ -1279,9 +1288,20 @@ export function ProjectWorkspace({
             event.preventDefault();
             const at = { x: event.clientX, y: event.clientY };
             const pos = editor.view.posAtCoords({ left: at.x, top: at.y })?.pos;
-            void (
-              pos === undefined ? Promise.resolve(undefined) : correctionsAt(ctx, editor, pos)
-            ).then((corrections) =>
+            const { selection } = editor.state;
+            // In the selection, it stays and the menu acts on it; out of it, the cursor goes to
+            // the point clicked first, no word selected (DESIGN 1.47).
+            if (
+              pos !== undefined &&
+              (selection.empty || pos < selection.from || pos > selection.to)
+            )
+              editor.chain().setTextSelection(pos).run();
+            editor.view.focus();
+            const pasteKey = formatBinding('Mod-v', primaryModifier);
+            void Promise.all([
+              pos === undefined ? undefined : correctionsAt(ctx, editor, pos),
+              pasteBlocked(),
+            ]).then(([corrections, blocked]) =>
               ctx.openMenu({
                 id: 'text',
                 anchor: { kind: 'point', ...at },
@@ -1290,15 +1310,15 @@ export function ProjectWorkspace({
                 build: (c) =>
                   c.editor && !c.editor.isDestroyed
                     ? textMenu(c, c.editor, corrections, sceneMenu(c, c.sceneId, HEADER_HANDS(c)), {
+                        // Known refused: the entry says so, inert (DESIGN 1.47).
+                        blocked: blocked
+                          ? c.t('thingMenu.inert.pasteBlocked', { key: pasteKey })
+                          : undefined,
                         paste: () => {
                           const host = c.editor;
                           if (host)
                             void pasteFromClipboard(host, () =>
-                              c.notify(
-                                c.t('thingMenu.pasteRefused', {
-                                  key: formatBinding('Mod-v', primaryModifier),
-                                }),
-                              ),
+                              c.notify(c.t('thingMenu.pasteRefused', { key: pasteKey }), 6000),
                             );
                         },
                       })
@@ -1552,11 +1572,15 @@ export function ProjectWorkspace({
               }
         }
         confirm={
-          armed?.where === 'status'
+          armed?.where === 'status' || armed?.where === 'menubar'
             ? {
                 what: armed.what,
                 left: armed.left,
-                shortcut: armed.shortcut,
+                shortcut:
+                  armed.where === 'menubar'
+                    ? formatBinding('Enter', primaryModifier)
+                    : armed.shortcut,
+                takesFocus: armed.where === 'menubar',
                 keys: armed.keys?.[0] && ariaKeyShortcut(armed.keys[0]),
                 onConfirm: () => void presses.confirm(),
               }

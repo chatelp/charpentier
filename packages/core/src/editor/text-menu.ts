@@ -80,7 +80,11 @@ export function textMenu(
   editor: Editor,
   corrections: Corrections | undefined,
   scene: ThingMenu | null,
-  clipboard: { paste(): void },
+  clipboard: {
+    paste(): void;
+    /** Why « Coller » does not apply: the browser says it refuses (DESIGN 1.47). */
+    readonly blocked?: string | undefined;
+  },
 ): ThingMenu {
   const { t } = ctx;
   const primary = ctx.platform.keybindings.primaryModifier;
@@ -140,6 +144,7 @@ export function textMenu(
         label: t('thingMenu.entry.paste'),
         ...hostKey(primary, 'Mod-v'),
         run: () => clipboard.paste(),
+        ...(clipboard.blocked && { disabled: clipboard.blocked }),
       },
     ],
   });
@@ -149,6 +154,19 @@ export function textMenu(
       entries: [{ id: 'scene', label: t('thingMenu.entry.sceneMenu'), ...NO_KEY, submenu: scene }],
     });
   return { head: { kind: t('thingMenu.kind.text'), name: scene?.head.name ?? '' }, groups };
+}
+
+/** Whether the browser says, before anything is asked, that it refuses to read the clipboard. */
+export async function pasteBlocked(): Promise<boolean> {
+  try {
+    const status = await globalThis.navigator?.permissions?.query({
+      name: 'clipboard-read' as PermissionName,
+    });
+    return status?.state === 'denied';
+  } catch {
+    // A browser that does not know the question: it will be asked at the paste.
+    return false;
+  }
 }
 
 /**

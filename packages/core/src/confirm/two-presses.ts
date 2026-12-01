@@ -11,7 +11,11 @@ import { matchesCharacter, type Chord } from '../commands/keybinding';
  */
 export const ARMED_FOR_SECONDS = 3;
 
-export type ConfirmWhere = 'inline' | 'palette' | 'status';
+/**
+ * `menubar`: asked from the Mac's menu bar (DESIGN 1.48), the posed line takes the keyboard: ⏎,
+ * Space or a click confirm, any other key forgets it and does what it does.
+ */
+export type ConfirmWhere = 'inline' | 'palette' | 'status' | 'menubar';
 
 export interface TwoPressRequest {
   /** What is armed (`trash:scene:<id>`): a press on something else arms that instead. */
@@ -29,6 +33,11 @@ export interface TwoPressRequest {
   readonly keys?: readonly Chord[] | undefined;
   /** The key shown on the status line's button (« ⌫ »). */
   readonly shortcut?: string | undefined;
+  /**
+   * Gives the focus back where it was, once the question is answered or forgotten (the posed line
+   * took it): at once, so that a key that forgot it does its usual there.
+   */
+  readonly restore?: (() => void) | undefined;
   run(): void;
 }
 
@@ -72,7 +81,17 @@ export class TwoPresses {
 
   /** A press whose `where` defaults to the one `within` set. */
   pressHere(request: Omit<TwoPressRequest, 'where'> & Partial<Pick<TwoPressRequest, 'where'>>) {
-    return this.press({ ...request, where: request.where ?? this.where });
+    const where = request.where ?? this.where;
+    if (where !== 'menubar' || request.restore) return this.press({ ...request, where });
+    // The posed line will take the keyboard: the focus goes back here afterwards, when nothing
+    // else has taken it meanwhile.
+    const back = globalThis.document?.activeElement;
+    const restore = () => {
+      const now = globalThis.document?.activeElement;
+      const lost = !now || now === globalThis.document.body || now.closest('.ch-footer-confirm');
+      if (lost && back instanceof HTMLElement && back.isConnected) back.focus();
+    };
+    return this.press({ ...request, where, restore });
   }
 
   /** Whether `id` is the one armed. */
@@ -110,7 +129,10 @@ export class TwoPresses {
   disarm(): void {
     clearInterval(this.tick);
     this.tick = undefined;
-    if (this.current) this.set(null);
+    const armed = this.current;
+    if (!armed) return;
+    this.set(null);
+    armed.restore?.();
   }
 
   /**
@@ -133,6 +155,12 @@ export class TwoPresses {
       return this.disarm();
     }
     if (armed.where === 'inline') return;
+    // The posed line has the keyboard: ⏎ and Space are its button's; any other key forgets it,
+    // the focus goes back, and the key does what it does there (a letter is written in the text).
+    if (armed.where === 'menubar') {
+      if (event.key !== 'Enter' && event.key !== ' ') this.disarm();
+      return;
+    }
     // In the command line, ⏎ presses again, whatever key armed it elsewhere.
     if (armed.where === 'palette') {
       if (event.key !== 'Enter') this.disarm();

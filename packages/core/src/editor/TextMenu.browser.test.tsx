@@ -58,8 +58,10 @@ async function caretAtEnd(editor: HTMLElement) {
   await waitFor(() => expect(document.getSelection()?.isCollapsed).toBe(true));
 }
 
-/** A right click on the middle of `box`. */
+/** A right click on the middle of `box`, once the editor has read the page's selection. */
 async function rightClick(box: DOMRect) {
+  // (The editor reads a selection set in the page at its `selectionchange`, an event later.)
+  await new Promise((resolve) => setTimeout(resolve, 50));
   const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
   const target = document.elementFromPoint(at.x, at.y) as HTMLElement;
   const event = new MouseEvent('contextmenu', {
@@ -165,7 +167,7 @@ describe('the menu of the text (docs/DESIGN.md §4.1, 1.39)', () => {
     await caretAtEnd(editor);
     const { menu } = await rightClick(endOf(editor));
     expect(item(menu, /Couper/).getAttribute('aria-disabled')).toBe('true');
-    expect(item(menu, /Copier/).title).toBe('Rien n’est sélectionné.');
+    expect(item(menu, /Copier/).title).toBe('Sélectionnez d’abord le texte.');
   });
 
   it('pastes what the clipboard holds; a browser that refuses, it says how to paste instead', async () => {
@@ -186,7 +188,9 @@ describe('the menu of the text (docs/DESIGN.md §4.1, 1.39)', () => {
       });
       ({ menu } = await rightClick(select(editor, 'Nantes')));
       await userEvent.click(item(menu, /Coller/));
-      await screen.findByText(/^Le navigateur garde le presse-papiers pour lui.: collez avec /);
+      await screen.findByText(
+        `Le navigateur n’a pas permis de coller depuis le menu. ${key('Mod-v')} colle ici.`,
+      );
       expect(editor.textContent).toBe('Il pleuvait sur Nantes hier. Collé.');
     } finally {
       delete (navigator as { clipboard?: unknown }).clipboard;
@@ -240,5 +244,76 @@ describe('the scene’s « ⋯ » in its header (docs/DESIGN.md §4.1, 1.39)', (
     await userEvent.click(format(menu, /Italique/));
     await waitFor(() => expect(editor.querySelector('em')?.textContent).toBe('Nantes'));
     expect(document.activeElement).toBe(editor);
+  });
+});
+
+describe('what the right click aims at, and what comes back (docs/DESIGN.md §4.1, 1.47)', () => {
+  it('in the selection, the selection; out of it, the cursor at the point clicked first', async () => {
+    const editor = await writing();
+    select(editor, 'Nantes');
+    // Out of the selection: on « pleuvait ».
+    const { menu } = await rightClick(select(editor, 'pleuvait'));
+    // (A real right click does not move the page's selection by itself: set it back.)
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(menu.isConnected).toBe(false);
+    select(editor, 'Nantes');
+    await waitFor(() => expect(document.getSelection()?.toString()).toBe('Nantes'));
+    const box = (() => {
+      const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+      const node = walker.nextNode() as Text;
+      const range = document.createRange();
+      const at = node.data.indexOf('pleuvait') + 3;
+      range.setStart(node, at);
+      range.setEnd(node, at + 1);
+      return range.getBoundingClientRect();
+    })();
+    const again = await rightClick(box);
+    expect(document.getSelection()?.isCollapsed).toBe(true);
+    expect(item(again.menu, /Copier/).getAttribute('aria-disabled')).toBe('true');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.keyboard('X');
+    expect(editor.textContent).toBe('Il pleXuvait sur Nantes hier.');
+  });
+
+  it('« Coller » says it before anything, when the browser says it refuses', async () => {
+    const editor = await writing();
+    const permissions = navigator.permissions;
+    try {
+      Object.defineProperty(navigator, 'permissions', {
+        configurable: true,
+        value: { query: async () => ({ state: 'denied' }) },
+      });
+      const { menu } = await rightClick(select(editor, 'Nantes'));
+      const paste = item(menu, /Coller/);
+      expect(paste.getAttribute('aria-disabled')).toBe('true');
+      expect(paste.title).toBe(
+        `Le navigateur ne permet pas de coller depuis un menu\u00a0: ${key('Mod-v')} colle ici.`,
+      );
+    } finally {
+      Object.defineProperty(navigator, 'permissions', { configurable: true, value: permissions });
+    }
+  });
+
+  it('a word added to the dictionary says so, with « Annuler », which brings its underline back', async () => {
+    const editor = await writing('Il pleuvai sur Nantes.');
+    await waitFor(
+      () => expect(editor.querySelector('.ch-lang-spelling')?.textContent).toBe('pleuvai'),
+      { timeout: 3000 },
+    );
+    const box = (editor.querySelector('.ch-lang-spelling') as HTMLElement).getBoundingClientRect();
+    const { menu } = await rightClick(box);
+    await userEvent.click(item(menu, /^Ajouter .+pleuvai.+ au dictionnaire/));
+    await waitFor(() => expect(editor.querySelector('.ch-lang-spelling')).toBeNull());
+    const undo = await screen.findByRole('button', {
+      name: 'Annuler l’ajout de « pleuvai » au dictionnaire du projet'.replace(/« | »/g, (m) =>
+        m === '« ' ? '«\u00a0' : '\u00a0»',
+      ),
+    });
+    await userEvent.click(undo);
+    await waitFor(
+      () => expect(editor.querySelector('.ch-lang-spelling')?.textContent).toBe('pleuvai'),
+      { timeout: 3000 },
+    );
   });
 });

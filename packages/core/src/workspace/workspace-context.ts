@@ -98,7 +98,8 @@ export interface WorkspaceContext {
    */
   runOnScene(sceneId: string, commandId: string): void;
   /** A short, discreet confirmation (read by screen readers). */
-  notify(message: string): void;
+  /** `ms`: how long it stays (4 s by default). */
+  notify(message: string, ms?: number): void;
   /**
    * A confirmation with a way back (docs/DESIGN.md §4.7, « Effacer, dire, rattraper »):
    * the status line says what went to the trash and carries « Annuler », which does what

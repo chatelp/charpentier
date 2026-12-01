@@ -1,5 +1,5 @@
 import type { OutlineChapter, SceneInfo } from '@charpentier/schema';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CutPhrase, PosedLine } from './PosedLine';
 import { toRoman } from './roman';
@@ -164,6 +164,8 @@ export function WritingFooter({
         readonly left: number;
         readonly shortcut: string | undefined;
         readonly keys: string | undefined;
+        /** Asked from the Mac's menu bar: the plate takes the keyboard (DESIGN 1.48). */
+        readonly takesFocus?: boolean | undefined;
         readonly onConfirm: () => void;
       }
     | undefined;
@@ -184,6 +186,13 @@ export function WritingFooter({
 }) {
   const { t } = useTranslation();
   const posed = confirm !== undefined || undo !== undefined;
+  // Asked from the Mac's menu bar, the plate takes the keyboard, once (DESIGN 1.48).
+  const plate = useRef<HTMLButtonElement>(null);
+  const takesFocus = confirm?.takesFocus === true;
+  const asked = confirm?.what;
+  useEffect(() => {
+    if (takesFocus) plate.current?.focus();
+  }, [takesFocus, asked]);
   return (
     <footer className="ch-footer">
       <span className="ch-footer-words">
@@ -254,6 +263,7 @@ export function WritingFooter({
         {confirm ? (
           // The whole plate is the button (DESIGN §4.7 « Les deux appuis »).
           <button
+            ref={plate}
             type="button"
             className="ch-footer-button ch-posed ch-footer-confirm"
             title={t('confirm.ask', { what: confirm.what })}
